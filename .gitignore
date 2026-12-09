@@ -244,7 +244,10 @@ parp14/logs/
 parp14/results/per_residue/
 parp14/figures/**/*.svg
 *.parquet
-*.json 
+# Repo-wide: analysis dumps are JSON. This is deliberately broad, so a
+# JSON that is a *result* must be re-included explicitly with a negation
+# (see complex/binding*/*/binding_summary.json in the PARP14_MDP ignore).
+*.json
 # Large trajectory/movie files
 examples/foxP_model/**/allatom.dcd
 examples/foxP_model/rendered_movies/*.mp4
@@ -277,5 +280,21 @@ examples/PARP14_MDP/bindcraft_md/__pycache__/
 # Large trajectory archive (4.3 GB) -- kept on disk, never in git.
 # manifest.txt IS tracked and records what the archive contains.
 examples/PARP14_MDP/archive_tica_nonca25/*.tar.gz
-calvados/sim.py.bak_preckpt
-calvados/sim.py.bak_cresprint
+
+# ============================================================
+# Molecular-dynamics trajectories and binary run state
+# ============================================================
+# Regenerable from the prepare script plus the tracked input/ dir, and large
+# enough to break a push. Previously these were only excluded by the nested
+# examples/PARP14_MDP/.gitignore, so any new example directory was unprotected.
+*.dcd
+*.xtc
+*.trr
+*.chk
+*.h5
+
+# Editor and tool backups (supersedes the per-file entries removed above)
+*.bak
+*.bak_*
+*~
+.*.swp

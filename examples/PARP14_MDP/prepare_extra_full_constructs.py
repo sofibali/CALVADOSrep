@@ -74,6 +74,13 @@ CONSTRUCTS = [
     {'key': 'fl_wwe_full_go', 'fl_start': 1, 'fl_end': 1602, 'box': 280,
      'units': ('rrm1', 'rrm2', 'rrm3', 'kh1-kh6', 'kh7a', 'md1l1', 'md2', 'md3',
                'khb-kh8', 'wwe'), 'needs_go': True},
+    # Full-length 1-1801 on the single convention: 5 reps x 1000 ns, KH7a-KHb
+    # Go weld clipped from fl_go at k=15, untrimmed 8-domain definition.
+    # Differs from fl_wwe_full_go ONLY by the presence of ART, and from the old
+    # 'fl' set by having the weld at all and by running 1000 ns instead of 35.
+    {'key': 'fl_full_go', 'fl_start': 1, 'fl_end': 1801, 'box': 300,
+     'units': ('rrm1', 'rrm2', 'rrm3', 'kh1-kh6', 'kh7a', 'md1l1', 'md2', 'md3',
+               'khb-kh8', 'wwe', 'art'), 'needs_go': True},
 ]
 
 
@@ -231,7 +238,11 @@ def prepare_one(spec):
 
 
 def main():
+    import sys
+    only = set(sys.argv[1:])
     for spec in CONSTRUCTS:
+        if only and spec['key'] not in only:
+            continue
         prepare_one(spec)
 
 

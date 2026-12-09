@@ -189,6 +189,27 @@ def _load(npz):
     return np.load(os.path.join(ROOT, 'data', npz), allow_pickle=True)
 
 
+# Cross-site comparisons must use the open-state normalised value. Raw SAA
+# carries each pocket's intrinsic depth (MD1 0.510 vs ART 0.605 vs WWE 0.980
+# with nothing else present), which biases any site-vs-site contrast -- the
+# ART/MD1 dominance index most of all, since MD1 is the deepest pocket of the
+# five and so looks occluded even in isolation.
+NORMALIZE_SAA = True
+
+
+def _saa_key(d, set_key, site):
+    """Key for the accessibility of one site, normalised where available."""
+    if NORMALIZE_SAA:
+        k = f'{set_key}_{site}_fopen'
+        if k in d:
+            return k
+    return f'{set_key}_{site}_saa'
+
+
+SAA_AXIS = ('f_open  (fraction of the site\u2019s own open state)' if NORMALIZE_SAA
+            else 'SAA  (fraction of rays escaping)')
+
+
 def fig_result_accessibility(out):
     d = _load('accessibility_stats.npz')
     sets = ['fl_optimized', 'core', 'norrm', 'noart', 'md_full', 'mka_full',
@@ -201,7 +222,7 @@ def fig_result_accessibility(out):
     for i, st in enumerate(sites):
         xs, ys, es = [], [], []
         for j, s in enumerate(sets):
-            k = f'{s}_{st}_saa'
+            k = _saa_key(d, s, st)
             if k in d:
                 v = np.asarray(d[k], dtype=float)
                 v = v[np.isfinite(v)]
@@ -211,7 +232,7 @@ def fig_result_accessibility(out):
         ax.errorbar(xs, ys, yerr=es, fmt='none', ecolor=INK, elinewidth=0.7, capsize=1.6)
     ax.set_xticks(range(len(sets)))
     ax.set_xticklabels([s.replace('_', '\n') for s in sets])
-    ax.set_ylabel('SAA  (fraction of rays escaping)')
+    ax.set_ylabel(SAA_AXIS)
     ax.grid(axis='y', lw=0.5)
     ax.set_axisbelow(True)
     ax.legend(ncol=5, loc='upper center', bbox_to_anchor=(0.5, 1.16))
@@ -227,10 +248,11 @@ def fig_result_dominance(out):
         s = k[:-len('_ART_saa')]
         if s in EXCLUDE_SETS:
             continue
-        km = f'{s}_MD1_saa'
+        km = _saa_key(d, s, 'MD1')
         if km not in d:
             continue
-        a = np.asarray(d[k], dtype=float); m = np.asarray(d[km], dtype=float)
+        ka = _saa_key(d, s, 'ART')
+        a = np.asarray(d[ka], dtype=float); m = np.asarray(d[km], dtype=float)
         ok = np.isfinite(a) & np.isfinite(m) & ((a + m) > 0)
         if ok.sum() < 2:
             continue

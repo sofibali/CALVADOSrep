@@ -13,9 +13,8 @@
 # OpenMM serialised system (regenerated at build_system)
 *.xml
 
-# trajectories, checkpoints, restart state
-*.dcd
-*.chk
+# trajectories, checkpoints, restart state.
+# *.dcd and *.chk are repo-wide at the root ignore.
 top.pdb
 checkpoint.pdb
 equilibration_final.pdb
@@ -27,7 +26,6 @@ restr_*.txt
 # reporter logs and final frames
 *.log
 parp14*_[0-9]*.pdb
-backup_*.dcd
 
 # launcher lock files
 .slab.lock
@@ -46,4 +44,3 @@ basebase_*.txt
 *_protein_profile.npy
 *_protein_dense_array.npy
 *_protein_dilute_array.npy
-*_centered.dcd

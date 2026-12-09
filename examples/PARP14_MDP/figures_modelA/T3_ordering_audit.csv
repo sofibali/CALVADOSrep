@@ -1,0 +1,17 @@
+site_a,relation,site_b,n_constructs,invariant
+MD1,<,WWE,7,yes
+MD1,<,ART,3,yes
+MD2,>,MD3,10,yes
+MD2,<,ART,4,yes
+MD3,<,ART,5,yes
+WWE,<,ART,5,yes
+
+construct,MD1_rank_of_sites_present,n_sites,MD1_fopen
+md1_md2,1,2,0.9035
+mka_wwe_full,3,4,0.8706
+mka_full,3,5,0.8770
+core_wwe_full_go,1,4,0.7880
+core_full_go,1,5,0.7753
+kh1_wwe_full,1,4,0.7580
+kh1_art_full,1,5,0.7408
+fl_wwe_full_go,1,4,0.7504

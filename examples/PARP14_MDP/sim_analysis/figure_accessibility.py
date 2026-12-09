@@ -40,15 +40,16 @@ os.makedirs(FIG_PATH, exist_ok=True)
 
 data = np.load(os.path.join(DATA_PATH, 'accessibility_stats.npz'))
 
-SETS = ['fl', 'norrm', 'noart', 'core', 'mka', 'md', 'md3art', 'fl_optimized']
+SETS = ['fl', 'norrm', 'noart', 'core', 'mka_full', 'md_full',
+        'md3_art_full', 'fl_optimized']
 SET_LABELS = {
     'fl':            'Full Length',
     'norrm':         'KH1-ART',
     'noart':         'KH1-WWE',
     'core':          'KH7-ART',
-    'mka':           'MD1-ART',
-    'md':            'MD1-MD3',
-    'md3art':        'MD3-ART',
+    'mka_full':  'MD1-ART',
+    'md_full':   'MD1-MD3',
+    'md3_art_full':        'MD3-ART',
     'fl_optimized':  'FL (optimized)',
 }
 SET_LABELS_SHORT = {
@@ -56,9 +57,9 @@ SET_LABELS_SHORT = {
     'norrm':         'KH1-ART',
     'noart':         'KH1-WWE',
     'core':          'KH7-ART',
-    'mka':           'MD1-ART',
-    'md':            'MD1-MD3',
-    'md3art':        'MD3-ART',
+    'mka_full':  'MD1-ART',
+    'md_full':   'MD1-MD3',
+    'md3_art_full':        'MD3-ART',
     'fl_optimized':  'FL optim.',
 }
 SET_COLORS = {
@@ -66,29 +67,45 @@ SET_COLORS = {
     'norrm':         '#9467bd',
     'noart':         '#8c564b',
     'core':          '#2ca02c',
-    'mka':           '#d62728',
-    'md':            '#ff7f0e',
-    'md3art':        '#17becf',
+    'mka_full':  '#d62728',
+    'md_full':   '#ff7f0e',
+    'md3_art_full':        '#17becf',
     'fl_optimized':  '#aec7e8',
 }
 
-SITES = ['MD1', 'MD2', 'MD3', 'ART']
-SITE_COLORS = {'MD1': '#e6194b', 'MD2': '#3cb44b', 'MD3': '#4363d8', 'ART': '#f58231'}
+SITES = ['MD1', 'MD2', 'MD3', 'WWE', 'ART']
+SITE_COLORS = {'MD1': '#e6194b', 'MD2': '#3cb44b', 'MD3': '#4363d8',
+               'WWE': '#911eb4', 'ART': '#f58231'}
 
 CONSTRUCT_SITES = {
-    'fl':            ['MD1', 'MD2', 'MD3', 'ART'],
-    'norrm':         ['MD1', 'MD2', 'MD3', 'ART'],
-    'noart':         ['MD1', 'MD2', 'MD3'],
-    'core':          ['MD1', 'MD2', 'MD3', 'ART'],
-    'mka':           ['MD1', 'MD2', 'MD3', 'ART'],
-    'md':            ['MD1', 'MD2', 'MD3'],
-    'md3art':        ['MD3', 'ART'],
-    'fl_optimized':  ['MD1', 'MD2', 'MD3', 'ART'],
+    'fl':            ['MD1', 'MD2', 'MD3', 'WWE', 'ART'],
+    'norrm':         ['MD1', 'MD2', 'MD3', 'WWE', 'ART'],
+    'noart':         ['MD1', 'MD2', 'MD3', 'WWE'],
+    'core':          ['MD1', 'MD2', 'MD3', 'WWE', 'ART'],
+    'mka_full':      ['MD1', 'MD2', 'MD3', 'WWE', 'ART'],
+    'md_full':       ['MD1', 'MD2', 'MD3'],
+    'md3_art_full':  ['MD3', 'WWE', 'ART'],
+    'fl_optimized':  ['MD1', 'MD2', 'MD3', 'WWE', 'ART'],
 }
+
+
+# Plot SAA normalised to each site's isolated-domain open state. Raw SAA is
+# not comparable between sites: the intrinsic values span 1.9x (MD1 0.510, a
+# deep cleft, to WWE 0.980, barely a pocket at all in a CA representation), so
+# the raw cross-site ranking mostly reported pocket depth. 17 of 20 constructs
+# change their site ordering once normalised. Set NORMALIZE_SAA = False to get
+# the raw numbers back; both are stored in the npz.
+NORMALIZE_SAA = True
+SAA_LABEL = ('Open-state normalised\naccessibility (f_open)' if NORMALIZE_SAA
+             else 'Solid-Angle Accessibility')
 
 
 def get_vals(set_key, site, metric):
     """Retrieve data array, return empty if missing."""
+    if metric == 'saa' and NORMALIZE_SAA:
+        k = f'{set_key}_{site}_fopen'
+        if k in data:
+            return data[k]
     key = f'{set_key}_{site}_{metric}'
     if key in data:
         return data[key]
@@ -164,7 +181,7 @@ def make_fig1():
     fig, axes = plt.subplots(1, 3, figsize=(15, 3.8))
 
     metrics = [
-        ('saa', 'Solid-Angle\nAccessibility', 'RdYlGn', 0, 0.8, '.2f', ''),
+        ('saa', SAA_LABEL, 'RdYlGn', 0, 1.0, '.2f', ''),
         ('cone', 'Max Approach\nCone Angle', 'RdYlGn', 30, 100, '.0f', '\u00b0'),
         ('shell', 'Shell Density\n(2\u20135 nm)', 'RdYlGn_r', 0, 0.04, '.3f', ''),
     ]
@@ -216,7 +233,9 @@ def make_fig1():
 # ============================================================
 
 def make_fig2():
-    fig, axes = plt.subplots(1, 4, figsize=(16, 4.5), sharey=True)
+    # width follows len(SITES): WWE was missing from SITES and the grid was
+    # hardcoded to 4, so adding it raised IndexError on the 5th site.
+    fig, axes = plt.subplots(1, len(SITES), figsize=(4 * len(SITES), 4.5), sharey=True)
 
     for si, sname in enumerate(SITES):
         ax = axes[si]
@@ -244,7 +263,7 @@ def make_fig2():
         ax.set_title(f'{sname} Active Site', fontsize=12, fontweight='bold',
                      color=SITE_COLORS[sname])
         if si == 0:
-            ax.set_ylabel('Solid-Angle Accessibility')
+            ax.set_ylabel(SAA_LABEL)
 
         ax.axhline(0.5, color='gray', ls='--', lw=0.8, alpha=0.5)
         ax.axhline(0.3, color='red', ls=':', lw=0.8, alpha=0.5)
@@ -255,7 +274,7 @@ def make_fig2():
     axes[-1].plot([], [], color='red', ls=':', lw=0.8, label='30% open')
     axes[-1].legend(loc='upper right', fontsize=8)
 
-    fig.suptitle('Solid-Angle Accessibility per Active Site\n'
+    fig.suptitle('Accessibility per Active Site, normalised to the isolated-domain open state\n'
                  '(fraction of approach directions unblocked by own chain)',
                  fontsize=13, fontweight='bold', y=1.08)
     fig.tight_layout()
@@ -273,7 +292,7 @@ def make_fig3():
     fig, axes = plt.subplots(1, 3, figsize=(16, 5.5))
 
     metric_info = [
-        ('saa', 'Solid-Angle Accessibility', (0, 0.85)),
+        ('saa', SAA_LABEL, (0, 1.05)),
         ('cone', 'Max Cone Angle (\u00b0)', (0, 120)),
         ('shell', 'Shell Density (2\u20135 nm)', (0, 0.050)),
     ]
@@ -341,13 +360,13 @@ def make_fig4():
     fig, axes = plt.subplots(1, 3, figsize=(14, 4.5))
 
     metric_info = [
-        ('saa', 'Solid-Angle Accessibility'),
+        ('saa', SAA_LABEL),
         ('cone', 'Max Cone Angle (\u00b0)'),
         ('shell', 'Shell Density (2\u20135 nm)'),
     ]
 
-    construct_order = ['md3art', 'md', 'mka', 'core', 'noart', 'norrm', 'fl', 'fl_optimized']
-    construct_sizes = {'md3art': 595, 'md': 586, 'mka': 999, 'core': 1051,
+    construct_order = ['md3_art_full', 'md_full', 'mka_full', 'core', 'noart', 'norrm', 'fl', 'fl_optimized']
+    construct_sizes = {'md3_art_full': 595, 'md_full': 586, 'mka_full': 999, 'core': 1051,
                        'noart': 1275, 'norrm': 1474, 'fl': 1801, 'fl_optimized': 1801}
     x_labels = [f'{SET_LABELS_SHORT[s]}\n({construct_sizes[s]} res)' for s in construct_order]
 
@@ -438,8 +457,8 @@ def make_fig5():
     ax.text(0.10, 50, 'Sterically\noccluded', ha='center', va='bottom',
             fontsize=14, color='red', fontweight='bold', alpha=0.6)
 
-    markers = {'fl': 'o', 'norrm': 'p', 'noart': 'h', 'core': 'D', 'mka': '^',
-               'md': 's', 'md3art': 'v', 'fl_optimized': '*'}
+    markers = {'fl': 'o', 'norrm': 'p', 'noart': 'h', 'core': 'D', 'mka_full': '^',
+               'md_full': 's', 'md3_art_full': 'v', 'fl_optimized': '*'}
     rng = np.random.default_rng(42)
 
     for sk in SETS:
@@ -484,7 +503,7 @@ def make_fig5():
               loc='center left', bbox_to_anchor=(1.01, 0.35),
               fontsize=12, title_fontsize=13, frameon=True)
 
-    ax.set_xlabel('Solid-Angle Accessibility (fraction of open directions)', fontsize=14)
+    ax.set_xlabel(SAA_LABEL.replace('\n', ' '), fontsize=14)
     ax.set_ylabel('Max Approach Cone Half-Angle (\u00b0)', fontsize=14)
     ax.tick_params(axis='both', labelsize=12)
     ax.set_xlim(0.0, 0.72)
@@ -508,7 +527,7 @@ def make_fig_simple_saa():
     Constructs ordered by size; x-labels rotated 90 deg on single line."""
 
     # Order constructs from smallest -> largest (FL + FL-optimized last)
-    set_order = ['md', 'md3art', 'mka', 'core', 'noart', 'norrm', 'fl', 'fl_optimized']
+    set_order = ['md_full', 'md3_art_full', 'mka_full', 'core', 'noart', 'norrm', 'fl', 'fl_optimized']
     set_order = [s for s in set_order if s in SETS]
 
     fig, ax = plt.subplots(figsize=(13, 6.5))
@@ -541,7 +560,7 @@ def make_fig_simple_saa():
     ax.tick_params(axis='x', labelsize=12, pad=2)
     ax.tick_params(axis='y', labelsize=11)
 
-    ax.set_ylabel('Solid-Angle Accessibility\n(fraction of open directions)',
+    ax.set_ylabel(SAA_LABEL,
                   fontsize=13)
     ax.set_ylim(0, 0.85)
 
@@ -698,7 +717,7 @@ def make_fig6():
 def make_fig7():
     fig, ax = plt.subplots(figsize=(10, 5))
 
-    construct_order = ['fl', 'norrm', 'noart', 'core', 'mka', 'md', 'md3art',
+    construct_order = ['fl', 'norrm', 'noart', 'core', 'mka_full', 'md_full', 'md3_art_full',
                        'fl_optimized']
     y_pos = 0
     y_ticks = []

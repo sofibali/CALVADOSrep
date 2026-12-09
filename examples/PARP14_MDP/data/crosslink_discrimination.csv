@@ -1,0 +1,17 @@
+domain_pair,role,n_constructs_capable,forms_in,absent_in,discriminating
+ART-KHb-KH8,writer,9,core;core_full_go;fl;kh1_art_full;md2_art_full;md3_art_full;mka_full;norrm,fl_optimized,1
+ART-MD1,mixed,7,core;norrm,core_full_go;fl;fl_optimized;kh1_art_full;mka_full,1
+ART-WWE,mixed,9,core;core_full_go;fl;fl_optimized;kh1_art_full;md2_art_full;md3_art_full;mka_full;norrm,,0
+KH1-6-KH7a,scaffold,7,fl;fl_optimized;fl_wwe_full_go;kh1_art_full;kh1_wwe_full;noart;norrm,,0
+KH1-6-KHb-KH8,scaffold,7,fl_optimized;fl_wwe_full_go;kh1_art_full;kh1_wwe_full,fl;noart;norrm,1
+KH1-6-RRM2,scaffold,3,fl;fl_wwe_full_go,fl_optimized,1
+KH1-6-RRM3,scaffold,3,fl;fl_optimized;fl_wwe_full_go,,0
+KH7a-KHb-KH8,scaffold,10,core_full_go;core_wwe_full_go;fl_optimized;fl_wwe_full_go;kh1_art_full;kh1_wwe_full,core;fl;noart;norrm,1
+KH7a-MD1,eraser,10,core;core_full_go;core_wwe_full_go;fl;fl_optimized;fl_wwe_full_go;kh1_art_full;kh1_wwe_full;noart;norrm,,0
+KHb-KH8-MD1,eraser,12,core_full_go;core_wwe_full_go;fl_wwe_full_go;kh1_art_full;kh1_wwe_full,core;fl;fl_optimized;mka_full;mka_wwe_full;noart;norrm,1
+KHb-KH8-MD3,reader,16,core;core_full_go;core_wwe_full_go;fl;fl_optimized;fl_wwe_full_go;kh1_art_full;kh1_wwe_full;md2_art_full;md2_wwe_full;md3_art_full;md3_wwe_full;mka_full;mka_wwe_full;noart;norrm,,0
+KHb-KH8-WWE,reader,16,core;core_full_go;core_wwe_full_go;fl;fl_optimized;fl_wwe_full_go;kh1_art_full;kh1_wwe_full;md2_art_full;md2_wwe_full;md3_art_full;md3_wwe_full;mka_full;mka_wwe_full;noart;norrm,,0
+MD1-MD2,mixed,14,core;core_full_go;core_wwe_full_go;fl_optimized;fl_wwe_full_go;kh1_art_full;kh1_wwe_full;md_full;noart;norrm,fl;md1_md2;mka_full;mka_wwe_full,1
+MD1-MD3,mixed,13,core;md_full;noart;norrm,core_full_go;core_wwe_full_go;fl;fl_optimized;fl_wwe_full_go;kh1_art_full;kh1_wwe_full;mka_full;mka_wwe_full,1
+MD2-MD3,reader,16,core;kh1_art_full;md_full;noart;norrm,core_full_go;core_wwe_full_go;fl;fl_optimized;fl_wwe_full_go;kh1_wwe_full;md2_art_full;md2_md3;md2_wwe_full;mka_full;mka_wwe_full,1
+RRM2-RRM3,scaffold,3,fl;fl_optimized;fl_wwe_full_go,,0

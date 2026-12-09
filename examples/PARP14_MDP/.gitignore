@@ -1,6 +1,6 @@
-# Simulation outputs — large binary files, regenerable
-*.dcd
-*.chk
+# Simulation outputs — large binary files, regenerable.
+# *.dcd and *.chk are repo-wide at the root ignore; only the
+# PARP14-specific names are listed here.
 checkpoint.pdb
 top.pdb
 default_simulation*.pdb
@@ -20,7 +20,6 @@ parp14/seed-*_sample-*/
 parp14_10/
 restraint_tests/*/seed-*_sample-*/
 restraint_tests/*/default_simulation*
-restraint_tests/*/*.chk
 restraint_tests/*/checkpoint.pdb
 restraint_tests/*/top.pdb
 restraint_tests/_run_logs/
@@ -29,12 +28,15 @@ restraint_tests/_run_logs/
 fragments/*/seed-*_sample-*/
 fragments/_run_logs/
 
-# Restraint test caches and trajectories
-restraint_tests/*.dcd
-restraint_tests/*.chk
-
-# Analysis caches (large npz / npy files)
-data/
+# Analysis caches: data/ is 6.0 GB, essentially all of it 412 .npz and
+# 162 .npy cluster/feature caches. The 31 CSVs in it total 2.7 MB and are
+# results (face_summary.csv, sasa_face_per_residue.csv, the lys_sasd
+# tables), so they are kept. Note the pattern is data/* and not data/ --
+# git never descends into an excluded directory, so a negation under a
+# bare "data/" rule can never match.
+data/*
+!data/*.csv
+!data/*.yaml
 data_5ns/
 restraint_tests/summary_plots/*.png
 restraint_tests/summary_plots/*.pdf
@@ -45,9 +47,6 @@ figures_5ns/
 *.pse
 pymol_frames/
 renders/
-
-# Editor backups
-.*.swp
 
 # Top-level simulation set dirs (only their input/ and metadata are
 # tracked; sim subdirs and outputs are ignored above)
@@ -130,3 +129,17 @@ complex/data/__pycache__/
 # in its own right, so it was removed. It stays in git history; nothing should
 # recreate it.
 complex/binding.tar.gz
+
+# ------------------------------------------------------------------
+# Per-replicate machine state, any set (generalises the per-set lists
+# above, which named each set by hand and so missed every set added
+# later -- the twelve *_khr sets among them).
+# Kept per replicate: config.yaml, components.yaml, run.py and input/,
+# which are what actually reproduce the run. Dropped: the serialised
+# OpenMM system (~0.9 MB each) and the bond/restraint dumps, both
+# regenerable from those, plus the run log.
+# ------------------------------------------------------------------
+*/seed-*_sample-*/*.xml
+*/seed-*_sample-*/bonds_*.txt
+*/seed-*_sample-*/restr_*.txt
+*/seed-*_sample-*/*.log
