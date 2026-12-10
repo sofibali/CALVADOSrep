@@ -9,6 +9,29 @@ Authority for setup facts: each replicate's own `config.yaml` /
 
 ---
 
+## Machine-readable list
+
+Scripts read **this block only**. The prose below explains *why*; it contains
+tables, strike-throughs and at least one reversal, so regex over it is wrong.
+Keep the two in step by hand.
+
+```yaml
+# excluded from any cross-construct accessibility panel
+unusable:
+  - md            # traj_removed, dead alias
+  - mka           # traj_removed, dead alias
+  - md3art        # traj_removed, dead alias
+  - core          # 10 ns usable, CV 20%
+  - noart         # 20 ns usable, CV 12.9%
+  - norrm         # 22 ns usable, CV 13.4%
+  - fl            # KH region wholly unrestrained + 15 ns usable
+  - fl_optimized  # Go weld k=350, comparable to nothing else
+  - md_full       # internally unmatched: 20x100 ns + 5x1000 ns pooled
+# frag_* : all 30 sets, entirely inside the equilibration transient
+usable_with_caveat:
+  - fl_go         # complete and compliant; TICA-stratified starts, see Sec. A
+```
+
 ## A. No trajectory on disk — cannot be analysed at all
 
 | set | reps | state | action |
@@ -93,7 +116,20 @@ Unaffected and still fully valid: `md1_md2`, `md2_md3` (no KH residues).
 
 | set | state |
 |---|---|
-| `fl_full_go` | prepared 2026-12-07 on the KH-free scheme, stopped at ~4 ns, **superseded by `fl_full_go_khr`**. Do not analyse. |
+| ~~`fl_full_go`~~ | ~~prepared 2026-12-07 on the KH-free scheme, stopped at ~4 ns, **superseded by `fl_full_go_khr`**. Do not analyse.~~ **Reversed 2026-12-09 — see below.** |
+
+### Reversal, 2026-12-09 — `fl_full_go` is now a deliberate arm
+
+Sofia asked for the KH-free full-length arm to be run to full length *precisely
+so that it can be compared against* `fl_full_go_khr`. Superseding it defeats
+that: the two differ **only** by the nine KH boxes, which makes them the one
+clean test of the KH restraint in the whole campaign.
+
+It also closes a real gap. Every Model A statement about full-length PARP14
+currently rests on `fl_wwe_full_go`, which is 1–1602 and **contains no ART**.
+
+Both sets relaunched 2026-12-09 at 5 reps x 1000 ns, with
+`checkpoint_interval: 1000000` (10 ns). Plan: `FL_COMPARISON_PLAN.md`.
 
 Rationale, boundaries and the one KH8/WWE clip: `KH_RESTRAINT_DECISION_2026-12-07.md`.
 
