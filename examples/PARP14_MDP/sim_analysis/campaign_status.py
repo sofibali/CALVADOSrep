@@ -96,6 +96,34 @@ def comp_get(setname, key):
     return None
 
 
+
+# ---- figures: required sets, from REBOOT_RESTART_PLAN.md --------------------
+# A figure is buildable when every required set is at target. Parents of the
+# Tier 1 khr sets are already complete, so only the khr arms gate Figures 1-2.
+FIGURES = [
+    ("Model A ladder + KH mechanism (F1, F2, T1-T3)",
+     ["md1_md2", "mka_full", "core_full_go", "kh1_art_full", "fl_wwe_full_go"],
+     "figures_modelA/ — already built"),
+    ("FL setup comparison (fl_full_go vs fl_full_go_khr)",
+     ["fl_full_go", "fl_full_go_khr"],
+     "FL_COMPARISON_PLAN.md — the clean KH-restraint test"),
+    ("FIGURE 1 — decisive KH-restraint test (H1)",
+     ["mka_full_khr", "core_full_go_khr", "kh1_art_full_khr"],
+     "paired 2x3 against the complete parents"),
+    ("FIGURE 2 — face specificity under Model B (H2)",
+     ["mka_full_khr", "core_full_go_khr", "kh1_art_full_khr"],
+     "analysis only (q7_faces.py) once Figure 1 data exists"),
+    ("FIGURE 3 — architecture ladder under Model B (H3, H4)",
+     ["fl_full_go_khr", "md3_wwe_full_khr", "md2_wwe_full_khr",
+      "md3_art_full_khr", "md2_art_full_khr", "mka_wwe_full_khr",
+      "core_wwe_full_go_khr", "kh1_wwe_full_khr", "fl_wwe_full_go_khr"],
+     "panel completeness, not a new test — the part to defer"),
+    ("FIGURE S1 — clustered representative states",
+     ["mka_full_khr", "core_full_go_khr", "kh1_art_full_khr"],
+     "analysis only, ~4-8 h"),
+]
+
+
 # ---- live processes, identified via /proc ----------------------------------
 running = {}
 for pid in [p for p in os.listdir("/proc") if p.isdigit()]:
@@ -179,8 +207,14 @@ def read_unusable(path):
 unusable = read_unusable(f"{BASE}/docs/UNUSABLE_SETS.md")
 
 RUN = [r for r in rows if r["live"]]
-PEND = [r for r in rows if not r["live"] and r["tgt"] and r["tot"] < 0.98 * r["tgt"] * r["nrep"]]
-DONE = [r for r in rows if not r["live"] and r["tgt"] and r["tot"] >= 0.98 * r["tgt"] * r["nrep"]]
+# Unusable sets must not be counted as outstanding work. Three of them (md,
+# mka, md3art) are empty directories with no trajectory at all, so they would
+# otherwise show as 25 reps of pending work that nobody intends to run.
+_u = set(unusable)
+_rest = [r for r in rows if not r["live"] and r["tgt"] and r["set"] not in _u]
+PEND = [r for r in _rest if r["tot"] < 0.98 * r["tgt"] * r["nrep"]]
+DONE = [r for r in _rest if r["tot"] >= 0.98 * r["tgt"] * r["nrep"]]
+EXCL = [r for r in rows if not r["live"] and r["set"] in _u]
 
 now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
 load = open("/proc/loadavg").read().split()[0]
@@ -227,7 +261,11 @@ for r in sorted(RUN, key=lambda x: x["set"]):
     L.append(f"| platform | {cfg_get(c,'platform',str)}, {cfg_get(c,'threads',int)} threads/rep |")
     L.append("")
 
-L.append("\n## Pending / queued (prepared, not running, below target)\n")
+L.append("\n## Not running — remaining planned work\n")
+L.append("**Nothing is queued.** There is no scheduler on pollux: the only")
+L.append("simulations that exist are the running ones above. The sets below are")
+L.append("prepared and below target, and would each have to be launched by hand.")
+L.append("Sets on the unusable list are excluded and listed separately.\n")
 if PEND:
     L.append("| set | reps | furthest rep | target | remaining (replicate-ns) |")
     L.append("|---|---|---|---|---|")
@@ -248,9 +286,47 @@ if DONE:
 else:
     L.append("_None._")
 
-L.append("\n## Marked unusable\n")
+L.append("\n## Figures — what the available data supports\n")
+state = {r["set"]: r for r in rows}
+
+
+def set_ready(name):
+    r = state.get(name)
+    if not r or not r["tgt"]:
+        return False, "no directory"
+    if r["tot"] >= 0.98 * r["tgt"] * r["nrep"]:
+        return True, f"{max(r['ns']):.0f} ns x {r['nrep']}"
+    return False, f"{max(r['ns']):.0f}/{r['tgt']:.0f} ns"
+
+
+L.append("| figure | status | missing |")
+L.append("|---|---|---|")
+for title, need, note in FIGURES:
+    miss = [(n, set_ready(n)[1]) for n in need if not set_ready(n)[0]]
+    if not miss:
+        L.append(f"| {title} | **READY** | — |")
+    else:
+        rem = sum(max(0.0, state[n]["tgt"] * state[n]["nrep"] - state[n]["tot"])
+                  for n, _ in miss if n in state)
+        names = ", ".join(f"`{n}` ({w})" for n, w in miss[:4])
+        if len(miss) > 4:
+            names += f", +{len(miss)-4} more"
+        L.append(f"| {title} | blocked | {names} — **{rem:,.0f} replicate-ns** |")
+L.append("")
+for title, need, note in FIGURES:
+    L.append(f"- **{title}** — {note}")
+
+L.append("\n## Marked unusable — not counted as outstanding\n")
 L.append("From `docs/UNUSABLE_SETS.md` — excluded from figures; do not re-check.\n")
 L.append(", ".join(f"`{u}`" for u in unusable) if unusable else "_none recorded_")
+if EXCL:
+    L.append("\nPrepared directories these still occupy (excluded above):\n")
+    L.append("| set | rep dirs | trajectories | note |")
+    L.append("|---|---|---|---|")
+    for r in sorted(EXCL, key=lambda x: x["set"]):
+        ntraj = sum(1 for n in r["ns"] if n > 0)
+        note = "empty dirs, no trajectory" if ntraj == 0 else f"max {max(r['ns']):.0f} ns"
+        L.append(f"| `{r['set']}` | {r['nrep']} | {ntraj} | {note} |")
 
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 open(OUT, "w").write("\n".join(L) + "\n")
