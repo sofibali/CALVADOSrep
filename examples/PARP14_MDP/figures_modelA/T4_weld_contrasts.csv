@@ -1,0 +1,14 @@
+site,step,art,delta,p
+MD1,mka_wwe_full -> core_wwe_full_go,no,-0.0826,0.0079
+MD1,mka_full -> core_full_go,yes,-0.1017,0.0079
+MD1,core_wwe_full_go -> kh1_wwe_full,no,-0.0301,0.0079
+MD1,core_full_go -> kh1_art_full,yes,-0.0345,0.0079
+MD1,mka -> core (weld step),no,-0.0826,0.0079
+MD1,mka -> core (weld step),yes,-0.1017,0.0079
+MD2,mka -> core (weld step),no,-0.0087,0.1349
+MD2,mka -> core (weld step),yes,-0.0029,0.5238
+MD3,mka -> core (weld step),no,-0.0062,0.0873
+MD3,mka -> core (weld step),yes,-0.0065,0.2778
+WWE,mka -> core (weld step),no,-0.0021,0.5397
+WWE,mka -> core (weld step),yes,0.0007,0.8968
+ART,mka -> core (weld step),yes,-0.005,0.3571
