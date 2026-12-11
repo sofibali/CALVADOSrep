@@ -26,6 +26,7 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
 
 BASE = '/home/sbali/CALVADOS/examples/PARP14_MDP'
 OUT = os.path.join(BASE, 'figures_modelA')
@@ -45,6 +46,19 @@ ARCH = [('no weld\nKH7a absent\n(790-)',  'mka_wwe_full',     'mka_full'),
         ('weld\n+KH7a\n(738-)',           'core_wwe_full_go', 'core_full_go'),
         ('weld + KH1\n+KH1-KH6\n(315-)',  'kh1_wwe_full',     'kh1_art_full')]
 ACOL = ['#bdbdbd', '#5b9bd5', '#2e5f8a']
+KHC, RRMC = '#7bbf7b', '#f2d06b'
+
+# Domain bounds and construct spans are the campaign's own (make_modelA_figures.py,
+# which reads them from sim_registry) -- never a second local copy that can drift.
+UNITS = [('RRM1', 1, 145, RRMC), ('RRM2', 146, 224, RRMC), ('RRM3', 225, 314, RRMC),
+         ('KH1-KH6', 315, 737, KHC), ('KH7a', 738, 789, KHC),
+         ('MD1', 790, 1004, COL['MD1']), ('MD2', 1004, 1193, COL['MD2']),
+         ('MD3', 1207, 1388, COL['MD3']), ('KHb-KH8', 1389, 1533, KHC),
+         ('WWE', 1534, 1602, COL['WWE']), ('ART', 1603, 1801, COL['ART'])]
+SPAN = {'mka_wwe_full': (790, 1602),     'mka_full': (790, 1801),
+        'core_wwe_full_go': (738, 1602), 'core_full_go': (738, 1801),
+        'kh1_wwe_full': (315, 1602),     'kh1_art_full': (315, 1801)}
+WELD = {'core_wwe_full_go', 'core_full_go', 'kh1_wwe_full', 'kh1_art_full'}
 
 
 def reps(s, site):
@@ -69,13 +83,55 @@ def perm_p(a, b):
     return cnt / tot
 
 
-fig = plt.figure(figsize=(13.2, 5.9))
-gs = fig.add_gridspec(1, 2, width_ratios=[1.0, 1.22], wspace=0.26)
+fig = plt.figure(figsize=(13.2, 9.6))
+gs = fig.add_gridspec(2, 2, height_ratios=[1.0, 1.18],
+                      width_ratios=[1.0, 1.22], wspace=0.26, hspace=0.42)
+
+# ---------------------------------------------------------------- panel A
+# Construct map. Rows run in the same order as the bars below: the three
+# architectures, each as its -ART / +ART pair.
+axm = fig.add_subplot(gs[0, :])
+ROWS = [(s_, lbl.replace(chr(10), ' '), i)
+        for i, (lbl, a, b) in enumerate(ARCH) for s_ in (a, b)]
+for yi, (sname, _lbl, ai) in enumerate(ROWS):
+    lo, hi = SPAN[sname]
+    axm.plot([1, 1801], [yi, yi], color='#e8e8e8', lw=1.0, zorder=0)
+    for nm, a, b, c in UNITS:
+        if b < lo or a > hi:
+            continue
+        axm.add_patch(Rectangle((max(a, lo), yi - 0.30), min(b, hi) - max(a, lo),
+                                0.60, facecolor=c, edgecolor='#333', lw=.45))
+    if sname in WELD:
+        axm.plot([738, 1454], [yi + 0.44, yi + 0.44], color='#c0392b', lw=2.0,
+                 solid_capstyle='butt', zorder=3)
+        axm.text(1462, yi + 0.44, 'Go weld', fontsize=6.6, color='#c0392b',
+                 va='center', ha='left')
+KEY = len(ROWS) + 0.75
+for nm, a, b, c in UNITS:
+    axm.add_patch(Rectangle((a, KEY - 0.30), b - a, 0.60, facecolor=c,
+                            edgecolor='#333', lw=.45))
+    wide = (b - a) >= 150
+    axm.text((a + b) / 2, KEY + (0.62 if wide else 0.70), nm, ha='center',
+             va='top', fontsize=6.8, rotation=0 if wide else 90)
+axm.set_yticks(list(range(len(ROWS))) + [KEY])
+axm.set_yticklabels([f'{s_}   ({SPAN[s_][0]}-{SPAN[s_][1]})' for s_, _, _ in ROWS]
+                    + ['full-length key'], fontsize=8.2)
+for t in axm.get_yticklabels()[-1:]:
+    t.set_fontweight('bold')
+axm.set_xlim(0, 1810); axm.set_ylim(-0.8, KEY + 1.6); axm.invert_yaxis()
+axm.set_xlabel('PARP14 residue (full-length numbering)', fontsize=9.3)
+axm.set_title('A   What is in each construct.  Red bar = KH7a-KHb Go weld '
+              '(141 pairs, k = 15), a RESTRAINT.  KH region (green) is '
+              'otherwise FREE CHAIN.',
+              fontsize=10.2, loc='left', fontweight='bold')
+for sp in ('top', 'right', 'left'):
+    axm.spines[sp].set_visible(False)
+axm.tick_params(axis='y', length=0)
 
 # ---------------------------------------------------------------- panel A
 # MD1 is the enclosed site (see parp14-md1-is-the-enclosed-site); it is the
 # only one that answers the weld, which panel B then demonstrates.
-ax = fig.add_subplot(gs[0])
+ax = fig.add_subplot(gs[1, 0])
 W = 0.36
 for j, (lbl, s_no, s_art) in enumerate(ARCH):
     for i, (s, hatch) in enumerate(((s_no, ''), (s_art, '///'))):
@@ -92,7 +148,7 @@ ax.set_xticklabels([a[0] for a in ARCH], fontsize=8.6)
 ax.set_ylabel('MD1  $f_{open}$  (SAA / open-state SAA)', fontsize=9.8)
 ax.set_ylim(0.60, 1.0)
 ax.axhline(1.0, color='#999', lw=.8, ls=':')
-ax.set_title('A   MD1 closes when KH7a is welded to KHb\n'
+ax.set_title('B   MD1 closes when KH7a is welded to KHb\n'
              'open bar = ends at WWE (-ART);  hatched = ends at ART (+ART)',
              fontsize=10.2, loc='left', fontweight='bold')
 ax.grid(axis='y', color='#eee', lw=.7, zorder=0); ax.set_axisbelow(True)
@@ -111,7 +167,7 @@ for j, (lbl, s_no, s_art) in enumerate(ARCH):
                             delta=round(d, 4), p=round(p, 4)))
 
 # ---------------------------------------------------------------- panel B
-ax2 = fig.add_subplot(gs[1])
+ax2 = fig.add_subplot(gs[1, 1])
 W2 = 0.38
 xt, xl = [], []
 for k, site in enumerate(SITES):
@@ -143,14 +199,14 @@ ax2.axhline(0, color='#222', lw=.9)
 ax2.set_xticks(xt); ax2.set_xticklabels(xl, fontsize=9.5)
 ax2.set_ylabel(r'$\Delta f_{open}$  (weld $-$ no weld)', fontsize=9.8)
 ax2.set_ylim(-0.135, 0.032)
-ax2.set_title('B   The weld step is MD1-specific\n'
+ax2.set_title('C   The weld step is MD1-specific\n'
               'same contrast at every site;  * = exact-test floor, 2/252',
               fontsize=10.2, loc='left', fontweight='bold')
 ax2.grid(axis='y', color='#eee', lw=.7, zorder=0); ax2.set_axisbelow(True)
 ax2.text(0.985, 0.04, 'ART absent in the -ART sets (x)', transform=ax2.transAxes,
          ha='right', fontsize=7.4, color='#777')
 
-fig.text(0.008, 0.015,
+fig.text(0.008, 0.010,
          'Model A, 13-construct convention: 5 reps x 1000 ns, k_harmonic 700 on RRMs/MDs/WWE/ART, '
          'KH region otherwise FREE CHAIN, Go weld = 141 KH7a-KHb pairs at k=15, first 20 ns discarded.  '
          'Points are replicate means; bars are mean +/- 2.776*SEM (t, df=4).\n'
@@ -158,7 +214,7 @@ fig.text(0.008, 0.015,
          'KH7a exists -- so this step is "KH7a present and welded" vs "KH7a absent", not a pure restraint on/off.  '
          'The weld is an INPUT, not a finding.',
          fontsize=7.1, color='#444', va='bottom')
-fig.subplots_adjust(left=0.065, right=0.985, top=0.885, bottom=0.175)
+fig.subplots_adjust(left=0.158, right=0.985, top=0.935, bottom=0.105)
 png = os.path.join(OUT, 'F1b_weld_by_ART_by_KH1.png')
 fig.savefig(png, dpi=200)
 fig.savefig(png.replace('.png', '.pdf'))
