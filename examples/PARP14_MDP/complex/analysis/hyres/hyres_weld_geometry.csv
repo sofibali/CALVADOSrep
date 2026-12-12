@@ -1,0 +1,6 @@
+run,rep,nframes,mean_dev_nm,min_pair_nm,contact_frac,first_fifth,last_fifth
+ternary,docked_rep1,125,0.0364,0.383,1.0,1.0,1.0
+ternary,docked_rep2,125,0.037,0.365,1.0,1.0,1.0
+ternary,docked_rep3,125,0.0362,0.395,1.0,1.0,1.0
+ternary,docked_rep4,125,0.0365,0.39,1.0,1.0,1.0
+ternary,docked_rep6,125,0.0368,0.391,1.0,1.0,1.0

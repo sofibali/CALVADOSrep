@@ -1,0 +1,6 @@
+state,pdb,rep,frame,n_satisfied,occupancy,crosslinks
+best,matched_separated_best.pdb,separated_rep2,2360,9,685,K166-K306;K166-K335;K166-K337;K166-K354;K174-K337;K191-K337;K266-K322;K266-K337;K688-K503
+mode1,matched_separated_mode1.pdb,separated_rep2,2720,5,143,K166-K306;K191-K337;K266-K322;K266-K337;K688-K503
+mode2,matched_separated_mode2.pdb,separated_rep2,920,3,70,K191-K337;K266-K322;K266-K337
+mode3,matched_separated_mode3.pdb,separated_rep3,2600,2,229,K673-K668;K693-K363
+mode4,matched_separated_mode4.pdb,separated_rep3,2880,5,31,K166-K354;K166-K356;K166-K363;K673-K668;K693-K363
