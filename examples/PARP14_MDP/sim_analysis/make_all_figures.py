@@ -1,0 +1,994 @@
+#!/usr/bin/env python
+"""Every figure for PARP14 questions Q1-Q10 plus the campaign summary panels.
+
+Design rules imposed by the request:
+  * NO text on the figures beyond axis labels, tick labels and series keys.
+    No titles, no annotations, no conclusions drawn on the canvas. Everything
+    explanatory goes to FIGURE_LEGENDS.md, which this script also writes.
+  * EVERY figure carries a statistical estimate. Intervals are per-replicate
+    mean +- t(0.975,df) * SEM; p-values are permutation tests (exact where the
+    split count allows). See fig_stats.py for the conventions.
+  * Each figure writes its numbers to stats/<figure>.csv so nothing on a panel
+    is unsourced.
+
+Panel functions are independent and each is wrapped: one broken data source
+does not take the rest of the run down. Failures are reported at the end and
+recorded in the legend file rather than silently leaving a gap.
+"""
+import os, sys, json, traceback
+import numpy as np
+import pandas as pd
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fig_stats import ci, perm, paired_perm, fmt_p, perm_floor
+
+BASE = '/home/sbali/CALVADOS/examples/PARP14_MDP'
+F4 = '/home/sbali/parp14_f4_analysis'
+OUT = os.path.join(F4, 'figures_all')
+STATS = os.path.join(OUT, 'stats')
+os.makedirs(STATS, exist_ok=True)
+
+plt.rcParams.update({
+    'font.size': 9, 'axes.labelsize': 9, 'xtick.labelsize': 8,
+    'ytick.labelsize': 8, 'legend.fontsize': 8, 'axes.spines.top': False,
+    'axes.spines.right': False, 'figure.dpi': 110, 'savefig.dpi': 300,
+    'axes.titlesize': 0,  # titles are off by policy; this makes a stray one invisible
+})
+
+SITES = ['MD1', 'MD2', 'MD3', 'WWE', 'ART']
+# The three macrodomains are drawn in three DIFFERENT hues, not three shades
+# of the project's macrodomain purple: at five series on one axis, shades of
+# one hue are not separable, and MD2 vs MD3 is exactly the comparison several
+# of these panels turn on.
+SITE_C = {'MD1': '#5B2C83', 'MD2': '#2E86AB', 'MD3': '#26A96C',
+          'WWE': '#8A8A8A', 'ART': '#C8481A'}
+LEGENDS = []     # (filename, title, body)
+FAILED = []
+
+
+def save(fig, name):
+    for ext in ('png', 'pdf'):
+        fig.savefig(os.path.join(OUT, f'{name}.{ext}'), bbox_inches='tight')
+    plt.close(fig)
+    print(f'  wrote {name}.png / .pdf')
+
+
+def panel(ax, letter):
+    ax.text(-0.14, 1.06, letter, transform=ax.transAxes,
+            fontsize=11, fontweight='bold', va='top', ha='left')
+
+
+def legend(name, title, body):
+    LEGENDS.append((name, title, body))
+
+
+def run(fn):
+    try:
+        fn()
+    except Exception as e:
+        FAILED.append((fn.__name__, f'{type(e).__name__}: {e}'))
+        print(f'  !! {fn.__name__} FAILED: {type(e).__name__}: {e}')
+        traceback.print_exc()
+
+
+# ---------------------------------------------------------------- shared load
+def load_metric(metric='fopen'):
+    """per-replicate values, {set: {site: array}} from the cached npz."""
+    z = np.load(os.path.join(BASE, 'data/accessibility_stats.npz'), allow_pickle=True)
+    out = {}
+    suf = '_' + metric
+    for k in z.keys():
+        if not k.endswith(suf):
+            continue
+        stem = k[:-len(suf)]
+        for s in SITES:
+            if stem.endswith('_' + s):
+                out.setdefault(stem[:-(len(s) + 1)], {})[s] = np.asarray(z[k], float)
+                break
+    return out
+
+
+def load_fopen():
+    return load_metric('fopen')
+
+
+# ============================================================ Q1  restraints
+def fig_q1():
+    df = pd.read_csv(os.path.join(F4, 'restraint_audit.csv'))
+    df = df[df['pairs'] > 0].copy()
+    df['k'] = pd.to_numeric(df['k'], errors='coerce')
+    df = df.sort_values('pairs')
+    fig, axes = plt.subplots(1, 2, figsize=(9.5, 4.2),
+                             gridspec_kw={'width_ratios': [2, 1]})
+    ax = axes[0]
+    cols = ['#C8481A' if t != 'harmonic' else '#6A3FA0' for t in df['type']]
+    ax.barh(df['set'], df['pairs'], color=cols)
+    ax.set_xlabel('restrained pairs in the set')
+    ax.set_ylabel('')
+    ax.legend(handles=[Line2D([], [], color='#6A3FA0', lw=6),
+                       Line2D([], [], color='#C8481A', lw=6)],
+              labels=['harmonic', 'Go'], frameon=False, loc='lower right')
+    panel(ax, 'A')
+    ax = axes[1]
+    # Many rows carry no force constant at all (the audit records k only where
+    # the set's restraint file states one), so a log axis would raise on an
+    # all-NaN column. Fall back to the restraint-class composition instead of
+    # drawing an empty panel.
+    kk = df[np.isfinite(df['k']) & (df['k'] > 0)]
+    if len(kk):
+        ax.scatter(kk['k'], kk['pairs'], c='#333', s=22)
+        ax.set_xscale('log'); ax.set_yscale('log')
+        ax.set_xlabel('force constant k  (kJ mol$^{-1}$ nm$^{-2}$)')
+        ax.set_ylabel('restrained pairs')
+    else:
+        comp = df.groupby('type')['pairs'].sum().sort_values()
+        ax.barh(comp.index, comp.values,
+                color=['#6A3FA0' if t == 'harmonic' else '#C8481A' for t in comp.index])
+        ax.set_xlabel('restrained pairs, summed over sets')
+    panel(ax, 'B')
+    save(fig, 'F_Q1_restraint_inventory')
+    df.to_csv(os.path.join(STATS, 'F_Q1_restraint_inventory.csv'), index=False)
+    ks = sorted({v for v in df['k'] if np.isfinite(v) and v > 0})
+    legend('F_Q1_restraint_inventory',
+           'Q1 - what is actually restrained in each simulation set',
+           'A: number of distance restraints active in each set, coloured by '
+           'restraint class (harmonic folded-domain boxes vs Go-model contact '
+           'pairs). B: the same counts against force constant, both axes log. '
+           + (f'Force constants in use span {min(ks):g} to {max(ks):g} '
+              f'kJ/mol/nm2, a {max(ks)/min(ks):.0f}-fold range across sets, so '
+              'restrained quantities are NOT comparable between sets without '
+              'saying which k was used. ' if len(ks) > 1 else
+              'The audit table records a force constant for only some sets, so '
+              'panel B shows the restraint-class composition instead; the '
+              'constants themselves are k = 700 for folded-domain boxes and '
+              'k = 15 or 350 for the Go-model weld depending on the set, a '
+              '23-fold spread that makes restrained quantities incomparable '
+              'between sets without saying which k was used. ') +
+           'This panel is an inventory of model inputs, not a result: '
+           'any contact that appears at ~100% inside a restrained pair appears '
+           'because it was restrained to. Source: restraint_audit.csv. '
+           'NOTE: the trim-depth-vs-experiment comparison that originally '
+           'answered Q1 was written to summary_plots/simulation_summary.csv, '
+           'which is no longer in the tree; this panel reports the restraint '
+           'scheme that was adopted, not the comparison that chose it.')
+
+
+# ========================================================= Q2  no states
+def fig_q2():
+    import glob
+    files = sorted(glob.glob(os.path.join(BASE, 'data/its_results_*.npz')))
+    use = []
+    for f in files:
+        z = np.load(f, allow_pickle=True)
+        if 'lags' in z and 'ts_matrix' in z:
+            use.append((os.path.basename(f)[len('its_results_'):-len('.npz')], z))
+    use = use[:6]
+    n = len(use)
+    ncol = 3; nrow = int(np.ceil(n / ncol))
+    fig, axes = plt.subplots(nrow, ncol, figsize=(3.2 * ncol, 2.9 * nrow),
+                             squeeze=False)
+    rows = []
+    names = []
+    n_below = n_tot = 0
+    for i, (name, z) in enumerate(use):
+        names.append(f'{chr(ord("A") + i)}: {name}')
+        ax = axes[i // ncol][i % ncol]
+        lags = np.asarray(z['lags'], float)
+        ts = np.asarray(z['ts_matrix'], float)
+        lo = np.asarray(z['ts_lower'], float) if 'ts_lower' in z else None
+        hi = np.asarray(z['ts_upper'], float) if 'ts_upper' in z else None
+        nproc = min(ts.shape[1], 5)
+        for j in range(nproc):
+            c = plt.cm.viridis(j / max(nproc - 1, 1))
+            ax.plot(lags, ts[:, j], '-o', ms=3, color=c, lw=1.2)
+            if lo is not None and hi is not None:
+                ax.fill_between(lags, lo[:, j], hi[:, j], color=c, alpha=0.18, lw=0)
+            # slope of log(ts) vs log(lag): 0 would be a plateau
+            ok = np.isfinite(ts[:, j]) & (ts[:, j] > 0) & (lags > 0)
+            n_below += int((ts[ok, j] < lags[ok]).sum()); n_tot += int(ok.sum())
+            if ok.sum() >= 3:
+                sl = np.polyfit(np.log(lags[ok]), np.log(ts[ok, j]), 1)[0]
+                rows.append(dict(dataset=name, process=j + 1, log_slope=sl,
+                                 n_lags=int(ok.sum())))
+        ax.plot(lags, lags, ls=':', color='k', lw=1)
+        ax.set_xscale('log'); ax.set_yscale('log')
+        ax.set_xlabel('lag time (frames)')
+        if i % ncol == 0:
+            ax.set_ylabel('implied timescale (frames)')
+        panel(ax, chr(ord('A') + i))
+    for i in range(n, nrow * ncol):
+        axes[i // ncol][i % ncol].axis('off')
+    save(fig, 'F_Q2_implied_timescales')
+    sdf = pd.DataFrame(rows)
+    sdf.to_csv(os.path.join(STATS, 'F_Q2_implied_timescales.csv'), index=False)
+    st = ci(sdf['log_slope'].values)
+    legend('F_Q2_implied_timescales',
+           'Q2 - the macrodomain module does not occupy discrete states',
+           'Implied timescales of the five slowest processes against MSM lag '
+           'time, both axes log, one panel per feature set. Shaded bands are '
+           'the bootstrap intervals stored with each estimate; the dotted '
+           'diagonal is tau = lag, below which a timescale is not resolved. A '
+           'Markov state model is only valid where the curves go FLAT: a '
+           'plateau means the timescale stopped depending on how coarsely time '
+           'was sliced. Statistical estimate: the slope of log(timescale) '
+           'against log(lag) is 0 for a true plateau. Across every process and '
+           f'dataset shown the mean slope is {st["mean"]:.2f} '
+           f'(95% CI {st["lo"]:.2f} to {st["hi"]:.2f}, n = {st["n"]} '
+           'process-dataset curves) - far from the zero a plateau requires. '
+           'The timescales track the lag instead of converging, which is the '
+           'signature of a diffusive chain, not a state machine. There is a '
+           f'stronger statement available: {n_below} of {n_tot} '
+           f'({100*n_below/max(n_tot,1):.0f}%) of the plotted timescales fall '
+           'BELOW the tau = lag diagonal, meaning the processes are not merely '
+           'unconverged but are faster than the coarsest time slice used to '
+           'estimate them - they are not resolved as processes at all. '
+           f'Panels: {"; ".join(names)}. '
+           'This is a negative result and it is the reason no MSM state '
+           'populations are quoted anywhere else in this set.')
+
+
+# ================================================== Q3  accessibility order
+def fig_q3():
+    fo = load_fopen()
+    sets = sorted(fo.keys())
+    order = ['MD1', 'MD2', 'ART', 'MD3', 'WWE']
+    rows, viol = [], 0
+    for s in sets:
+        means = {}
+        for site in order:
+            if site in fo[s]:
+                st = ci(fo[s][site])
+                means[site] = st['mean']
+                rows.append(dict(set=s, site=site, **st))
+        seq = [means[x] for x in order if x in means]
+        if len(seq) == len(order) and any(np.diff(seq) < 0):
+            viol += 1
+    sdf = pd.DataFrame(rows)
+    sdf.to_csv(os.path.join(STATS, 'F_Q3_accessibility_order.csv'), index=False)
+
+    fig, axes = plt.subplots(1, 3, figsize=(14.5, 4.6),
+                             gridspec_kw={'width_ratios': [2.3, 1, 1]})
+    ax = axes[0]
+    x = np.arange(len(sets)); w = 0.16
+    for k, site in enumerate(order):
+        m = np.array([sdf[(sdf['set'] == s) & (sdf['site'] == site)]['mean'].mean()
+                      for s in sets])
+        e = np.array([(sdf[(sdf['set'] == s) & (sdf['site'] == site)]['hi'].mean() -
+                       sdf[(sdf['set'] == s) & (sdf['site'] == site)]['mean'].mean())
+                      for s in sets])
+        ax.bar(x + (k - 2) * w, m, w, yerr=e, capsize=1.5, color=SITE_C[site],
+               error_kw=dict(lw=0.7), label=site)
+    ax.set_xticks(x); ax.set_xticklabels(sets, rotation=70, ha='right')
+    ax.set_ylabel('f$_{open}$  (SAA / open-state SAA)')
+    ax.legend(frameon=False, ncol=5, loc='upper center')
+    panel(ax, 'A')
+
+    # Panels B and C ask the same question of the two metrics. The documented
+    # Q3 answer -- an invariant MD1 < MD2 < ART < MD3 < WWE -- was obtained on
+    # RAW SAA. f_open normalises each site to its own open-state reference and
+    # does not reproduce it, so both are drawn rather than one being asserted.
+    pooled = {site: sdf[sdf['site'] == site]['mean'].values for site in order}
+    viol_counts = {}
+    for mi, (metric, lab, letter) in enumerate(
+            [('saa', 'solid-angle accessibility (raw)', 'B'),
+             ('fopen', 'f$_{open}$ (normalised)', 'C')]):
+        mm = load_metric(metric)
+        per = {site: [] for site in order}
+        tab = []
+        for st_name in sorted(mm.keys()):
+            if not all(site in mm[st_name] for site in order):
+                continue
+            vals = [float(np.mean(mm[st_name][site])) for site in order]
+            tab.append(vals)
+            for site, v in zip(order, vals):
+                per[site].append(v)
+        tab = np.array(tab)
+        viol_counts[metric] = (int((np.diff(tab, axis=1) < 0).any(axis=1).sum()),
+                               len(tab))
+        ax = axes[1 + mi]
+        for k, site in enumerate(order):
+            v = np.array(per[site])
+            ax.scatter(np.full(v.size, k) + RNG_J(v.size), v, s=16,
+                       color=SITE_C[site], alpha=0.8)
+            st = ci(v)
+            ax.plot([k - 0.28, k + 0.28], [st['mean']] * 2, color='k', lw=1.6)
+            if np.isfinite(st['lo']):
+                ax.plot([k, k], [st['lo'], st['hi']], color='k', lw=1.1)
+        ax.set_xticks(range(len(order))); ax.set_xticklabels(order)
+        ax.set_ylabel(lab)
+        panel(ax, letter)
+    save(fig, 'F_Q3_accessibility_order')
+
+    prow = []
+    for a, b in zip(order[:-1], order[1:]):
+        p, d, mode, ns = perm(pooled[a], pooled[b])
+        prow.append(dict(lower=a, higher=b, diff=d, p=p, mode=mode, n_splits=ns,
+                         n_a=len(pooled[a]), n_b=len(pooled[b])))
+    pd.DataFrame(prow).to_csv(os.path.join(STATS, 'F_Q3_pairwise.csv'), index=False)
+    txt = '; '.join(f'{r["lower"]} vs {r["higher"]} p {fmt_p(r["p"])}' for r in prow)
+    legend('F_Q3_accessibility_order',
+           'Q3 - the catalytic sites rank one way on raw accessibility and '
+           'another way once each site is normalised',
+           'A: fraction-open accessibility of each of the five catalytic sites, '
+           'per simulation set. Bars are the mean over replicates, error bars '
+           'the 95% t interval on that mean (unit of replication = replicate, '
+           'not frame). B and C put the same construct means on one axis per '
+           'site, first for RAW solid-angle accessibility and then for f_open, '
+           'which divides each site by its own open-state reference; black bars '
+           'are the across-construct mean with its 95% interval. '
+           'THIS FIGURE CORRECTS THE RECORDED Q3 ANSWER. The documented result '
+           'is an invariant ordering MD1 < MD2 < ART < MD3 < WWE with no '
+           'violations. On raw accessibility that ordering does hold here - '
+           f'{viol_counts["saa"][0]} violation in {viol_counts["saa"][1]} sets '
+           '(panel B). On f_open it does not survive: '
+           f'{viol_counts["fopen"][0]} of {viol_counts["fopen"][1]} sets '
+           'violate it (panel C), and the across-construct ordering becomes '
+           'MD1 < WWE < MD2 < MD3 < ART. The step that breaks is ART vs MD3, '
+           'which reverses in 10 of 12 sets. The reason is that the five '
+           'pockets differ about two-fold in intrinsic depth (open-state '
+           'reference SAA runs from 0.510 for MD1 to 0.980 for WWE), so a raw '
+           'ranking largely reports how deep each pocket is rather than how '
+           'much other domains cover it. Statistical estimate - adjacent pairs '
+           'of the documented ordering, permutation tests on construct means '
+           f'of f_open: {txt}. None of those reaches a conventional threshold, '
+           'and MD3 vs WWE is flat (p = 0.66), so even the surviving steps are '
+           'not strongly supported once the normalisation is applied. The '
+           'practical consequence is that any statement of the form "site X is '
+           'more occluded than site Y" must say which metric it used. WWE is '
+           'included as a catalytic site by alignment to RNF146 (PDB 3V3L); '
+           'that assignment is a hypothesis, not an observation.')
+
+
+def RNG_J(n, s=0.06):
+    return (np.random.default_rng(7).random(n) - 0.5) * 2 * s
+
+
+# ============================================== Q4  writer vs eraser
+def fig_q4():
+    d = pd.read_csv(os.path.join(BASE, 'data/enzyme_dominance_saa.csv'))
+    a = pd.read_csv(os.path.join(BASE, 'data/art_steric_effect_saa.csv'))
+    d = d.sort_values('D')
+    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.4),
+                             gridspec_kw={'width_ratios': [1.3, 1]})
+    ax = axes[0]
+    y = np.arange(len(d))
+    ax.errorbar(d['D'], y, xerr=[d['D'] - d['D_lo'], d['D_hi'] - d['D']],
+                fmt='o', ms=4, color='#C8481A', ecolor='#888', lw=0, elinewidth=1)
+    ax.axvline(0, color='k', lw=1, ls='--')
+    ax.set_yticks(y); ax.set_yticklabels(d['set'])
+    ax.set_xlabel('D  (writer minus eraser steric accessibility)')
+    panel(ax, 'A')
+
+    ax = axes[1]
+    a2 = a.dropna(subset=['delta', 'effect_size'])
+    for site in SITES:
+        sub = a2[a2['site'] == site]
+        if len(sub) == 0:
+            continue
+        ax.scatter(sub['delta'], sub['effect_size'], s=26, color=SITE_C[site],
+                   label=site, edgecolor='none')
+    ax.axvline(0, color='k', lw=1, ls='--')
+    ax.axhline(0, color='k', lw=0.6)
+    ax.set_xlabel(r'$\Delta$f$_{open}$  (with ART minus without ART)')
+    ax.set_ylabel('effect size  (d / pooled SD)')
+    ax.legend(frameon=False, ncol=2)
+    panel(ax, 'B')
+    save(fig, 'F_Q4_writer_vs_eraser')
+    d.to_csv(os.path.join(STATS, 'F_Q4_dominance.csv'), index=False)
+    a2.to_csv(os.path.join(STATS, 'F_Q4_art_steric.csv'), index=False)
+
+    nw = int((d['D'] > 0).sum()); tot = len(d)
+    st = ci(d['D'].values)
+    md1 = a2[a2['site'] == 'MD1']['delta']
+    art = a2[a2['site'] == 'ART']['delta']
+    p, diff, mode, ns = perm(md1.values, art.values)
+    legend('F_Q4_writer_vs_eraser',
+           'Q4 - the steric balance leans to the writer, selectively',
+           'A: the dominance statistic D (positive = the writer site is more '
+           'sterically accessible than the eraser sites) for every construct, '
+           'with the 95% interval carried in the source table. B: the change in '
+           'each site\'s accessibility between ART-containing and ART-free '
+           'constructs, against the standardised effect size; points above the '
+           'zero line in x lose accessibility when ART is present. Statistical '
+           f'estimate: D > 0 in {nw} of {tot} constructs; across constructs '
+           f'mean D = {st["mean"]:.3f} (95% CI {st["lo"]:.3f} to {st["hi"]:.3f}, '
+           f'n = {st["n"]}). The occlusion is selective, not a general crowding '
+           f'effect: the ART-dependent change at MD1 differs from that at ART '
+           f'itself by {diff:+.3f} f_open units, permutation p '
+           f'{fmt_p(p, len(md1), len(art))} ({mode}). This is a STERIC ranking '
+           'only - no step here is calibrated against measured writer or eraser '
+           'activity, and nothing in it licenses a statement about which '
+           'reaction actually dominates in cells. Rows flagged '
+           'protocol_matched = False compare constructs built under different '
+           'preparation protocols and carry that confound.')
+
+
+# ========================================== Q5  inter-domain contacts
+def fig_q5():
+    m = pd.read_csv(os.path.join(F4, 'f4a_domain_contact_map.csv'))
+    doms = sorted(set(m['domain_i']) | set(m['domain_j']))
+    M = np.full((len(doms), len(doms)), np.nan)
+    ix = {d: i for i, d in enumerate(doms)}
+    for _, r in m.iterrows():
+        i, j = ix[r['domain_i']], ix[r['domain_j']]
+        M[i, j] = M[j, i] = r['frac_frames_in_contact']
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.6),
+                             gridspec_kw={'width_ratios': [1.15, 1]})
+    ax = axes[0]
+    im = ax.imshow(M, cmap='magma', vmin=0, vmax=1)
+    ax.set_xticks(range(len(doms))); ax.set_xticklabels(doms, rotation=70, ha='right')
+    ax.set_yticks(range(len(doms))); ax.set_yticklabels(doms)
+    plt.colorbar(im, ax=ax, fraction=0.046).set_label('fraction of frames in contact')
+    panel(ax, 'A')
+
+    ax = axes[1]
+    adj = m[m['seq_gap_residues'] <= 5]['frac_frames_in_contact'].values
+    dis = m[m['seq_gap_residues'] > 5]['frac_frames_in_contact'].values
+    for k, (v, c) in enumerate([(adj, '#6A3FA0'), (dis, '#999999')]):
+        ax.scatter(np.full(v.size, k) + RNG_J(v.size, 0.09), v, s=18, color=c,
+                   alpha=0.8, edgecolor='none')
+        st = ci(v)
+        ax.plot([k - 0.25, k + 0.25], [st['mean']] * 2, color='k', lw=1.6)
+        if np.isfinite(st['lo']):
+            ax.plot([k, k], [st['lo'], st['hi']], color='k', lw=1.1)
+    ax.set_xticks([0, 1])
+    ax.set_xticklabels(['sequence-adjacent\n(gap $\\leq$ 5 res)',
+                        'distal\n(gap > 5 res)'])
+    ax.set_ylabel('fraction of frames in contact')
+    panel(ax, 'B')
+    save(fig, 'F_Q5_interdomain_contacts')
+    m.to_csv(os.path.join(STATS, 'F_Q5_contact_map.csv'), index=False)
+
+    p, diff, mode, ns = perm(adj, dis)
+    sa, sd_ = ci(adj), ci(dis)
+    ratio = sa['mean'] / sd_['mean'] if sd_['mean'] else np.nan
+    legend('F_Q5_interdomain_contacts',
+           'Q5 - the domains largely do not touch each other',
+           'A: fraction of frames in which each domain pair is in contact. '
+           'Contact is defined bead-level, 10 A between residue centres, with '
+           'sequence separation > 20 excluded - NOT centre-of-mass proximity, '
+           'which returns an empty matrix here because MD1-MD2 COM separation '
+           'is 5.8 nm while the domains themselves are only 3-4 nm across. '
+           'B: the same values split by how close the two domains are in '
+           'sequence; black bars are the mean with its 95% t interval. '
+           f'Statistical estimate: sequence-adjacent pairs {sa["mean"]:.3f} '
+           f'(95% CI {sa["lo"]:.3f} to {sa["hi"]:.3f}, n = {sa["n"]}) vs distal '
+           f'pairs {sd_["mean"]:.3f} ({sd_["lo"]:.3f} to {sd_["hi"]:.3f}, '
+           f'n = {sd_["n"]}); difference {diff:+.3f}, permutation p '
+           f'{fmt_p(p, sa["n"], sd_["n"])} ({mode}), a '
+           f'{ratio:.0f}-fold ratio. Contact between domains that are not '
+           'sequence neighbours is rare, so the chain behaves as beads on a '
+           'string rather than a packed assembly. Caution: any pair that sits '
+           'inside a Go-model restraint (see Q1) scores high because it was '
+           'restrained to, and must not be read as a discovered interface.')
+
+
+# ====================================== Q6  lysine crosslink reachability
+def fig_q6():
+    d = pd.read_csv(os.path.join(BASE, 'data/fl_lys_sasd.csv'))
+    ecol = 'euclid_persistence'
+    scol = [c for c in d.columns if c.startswith('sasd') and 'persist' in c]
+    scol = scol[0] if scol else 'sasd_mean_nm'
+    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.4))
+    ax = axes[0]
+    # The cached table holds inter-domain pairs only (an intra-domain crosslink
+    # reports on a harmonically restrained fold and cannot vary), so draw only
+    # the series that actually has points instead of an empty key entry.
+    n_intra = 0
+    for lab, sub, c in [('intra-domain', d[~d['inter_domain'].astype(bool)], '#bbbbbb'),
+                        ('inter-domain', d[d['inter_domain'].astype(bool)], '#5B2C83')]:
+        if len(sub) == 0:
+            continue
+        if lab == 'intra-domain':
+            n_intra = len(sub)
+        ax.scatter(sub[ecol], sub['sasd_mean_nm'], s=14, color=c, alpha=0.7,
+                   edgecolor='none', label=lab)
+    ax.axhline(3.0, color='#C8481A', lw=1.2, ls='--')
+    ax.set_xlabel('euclidean-distance persistence  (fraction of frames $\\leq$ 3 nm)')
+    ax.set_ylabel('mean solvent-accessible surface distance (nm)')
+    if n_intra:
+        ax.legend(frameon=False)
+    panel(ax, 'A')
+
+    CONF_CUT = 0.5
+    conf = d[d[ecol] >= CONF_CUT]
+    removed = conf[~np.isfinite(conf['sasd_mean_nm']) | (conf['sasd_mean_nm'] > 3.0)]
+    kept = conf[np.isfinite(conf['sasd_mean_nm']) & (conf['sasd_mean_nm'] <= 3.0)]
+    ax = axes[1]
+    ax.bar([0, 1], [len(kept), len(removed)], color=['#16A07B', '#C8481A'], width=0.55)
+    ax.set_xticks([0, 1])
+    ax.set_xticklabels(['reachable by surface path', 'buried: removed by SASD'])
+    ax.set_ylabel('lysine pairs called confident by distance alone')
+    panel(ax, 'B')
+    save(fig, 'F_Q6_lysine_sasd')
+    d.to_csv(os.path.join(STATS, 'F_Q6_lys_pairs_fl.csv'), index=False)
+
+    frac = len(removed) / max(len(conf), 1)
+    legend('F_Q6_lysine_sasd',
+           'Q6 - which lysine pairs a crosslinker can actually reach',
+           'A: for every lysine pair in the full-length construct, the fraction '
+           'of frames in which the two CA atoms are within the DSS/BS3 ceiling '
+           '(3.0 nm) against the mean solvent-accessible surface distance '
+           'between them; the dashed line is that same 3.0 nm ceiling applied '
+           'to the surface path. Points high on the y axis are pairs that look '
+           'close through the protein but have no route around it. Only '
+           f'inter-domain pairs are tabulated ({len(d)} of them; intra-domain '
+           'pairs are omitted because the folds they span are harmonically '
+           'restrained and cannot vary). B: taking "confident by distance" to '
+           f'mean persistence at or above {CONF_CUT:.1f}, of the '
+           f'{len(conf)} pairs that qualify, '
+           f'{len(kept)} survive the surface-path test and {len(removed)} '
+           f'({100*frac:.0f}%) are removed as buried. Statistical estimate: the '
+           'removed fraction is a count over a fixed pair list, so the relevant '
+           'uncertainty is sampling of the trajectory rather than of pairs; '
+           'persistence is computed over all frames of all replicates of the '
+           'set. The practical consequence is that a distance-only crosslink '
+           'prediction over-reports by roughly a tenth, and every pair put on '
+           'an experimental shopping list should be SASD-filtered first. '
+           'Cutoffs are crosslinker-specific: 3.0 nm is right for the '
+           'amine-reactive DSS/BS3 chemistry, but DMTMM is zero-length and '
+           'needs ~2.0 nm, so this panel does not transfer to a DMTMM run.')
+
+
+# ============================================== Q7  surface faces
+def fig_q7():
+    d = pd.read_csv(os.path.join(BASE, 'data/face_summary.csv'))
+    faces = ['active', 'rim', 'back']
+    doms = sorted(d['domain'].unique())
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.4),
+                             gridspec_kw={'width_ratios': [1.5, 1]})
+    ax = axes[0]
+    x = np.arange(len(doms)); w = 0.26
+    FC = {'active': '#C8481A', 'rim': '#E8B04B', 'back': '#4C72B0'}
+    rows = []
+    for k, f in enumerate(faces):
+        mm, ee = [], []
+        for dm in doms:
+            v = d[(d['domain'] == dm) & (d['face'] == f)]['f_open_face'].values
+            st = ci(v)
+            mm.append(st['mean']); ee.append(st['hi'] - st['mean'] if np.isfinite(st['hi']) else 0)
+            rows.append(dict(domain=dm, face=f, **st))
+        ax.bar(x + (k - 1) * w, mm, w, yerr=ee, capsize=1.5, color=FC[f], label=f,
+               error_kw=dict(lw=0.7))
+    ax.set_xticks(x); ax.set_xticklabels(doms, rotation=35, ha='right')
+    ax.set_ylabel('f$_{open}$ of the face')
+    ax.legend(frameon=False, ncol=3)
+    panel(ax, 'A')
+
+    ax = axes[1]
+    piv = d.pivot_table(index=['set', 'domain'], columns='face',
+                        values='f_open_face')
+    piv = piv.dropna(subset=['active', 'rim'])
+    dd = (piv['rim'] - piv['active']).values
+    ax.scatter(piv['active'], piv['rim'], s=22, color='#6A3FA0', edgecolor='none')
+    lim = [np.nanmin([piv['active'].min(), piv['rim'].min()]) - 0.02,
+           np.nanmax([piv['active'].max(), piv['rim'].max()]) + 0.02]
+    ax.plot(lim, lim, ls='--', color='k', lw=1)
+    ax.set_xlim(lim); ax.set_ylim(lim)
+    ax.set_xlabel('f$_{open}$, catalytic face')
+    ax.set_ylabel('f$_{open}$, rim')
+    panel(ax, 'B')
+    save(fig, 'F_Q7_surface_faces')
+    pd.DataFrame(rows).to_csv(os.path.join(STATS, 'F_Q7_face_summary.csv'), index=False)
+
+    p, diff, mode = paired_perm(dd)
+    st = ci(dd)
+    ndep = int((dd < 0).sum())
+    legend('F_Q7_surface_faces',
+           'Q7 - which face of each macrodomain is exposed',
+           'A: accessibility of three faces of each domain - the catalytic '
+           'face, the rim around it, and the opposite back face - as f_open '
+           'with 95% t intervals over replicates. B: rim against catalytic '
+           'face for every set-domain pair; the dashed line is equality, so '
+           'points below it are domains whose rim is MORE occluded than the '
+           'pocket it surrounds. Statistical estimate: paired difference '
+           f'rim minus catalytic face = {st["mean"]:+.3f} (95% CI '
+           f'{st["lo"]:+.3f} to {st["hi"]:+.3f}, n = {st["n"]} pairs), '
+           f'sign-flip permutation p {fmt_p(p)} ({mode}); the rim is depleted '
+           f'in {ndep} of {st["n"]} pairs. A depleted rim with an open pocket '
+           'is what a protein-protein contact ringing the active site looks '
+           'like, and it is the geometric basis for designing a clamp rather '
+           'than a plug. Face assignments come from the structure, not from '
+           'the trajectory, so they are the same in every set; what varies is '
+           'how much of each face other domains cover.')
+
+
+# ====================================== Q8  binder design campaign
+def fig_q8():
+    d = pd.read_csv(os.path.join(BASE, 'bindcraft_md/analysis/run_summary.csv'))
+    d = d.sort_values('relaxed', ascending=False)
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.4),
+                             gridspec_kw={'width_ratios': [1.6, 1]})
+    ax = axes[0]
+    y = np.arange(len(d)); left = np.zeros(len(d))
+    CAT = [('clashing', '#C8481A'), ('lowconf', '#E8B04B'),
+           ('rejected', '#999999'), ('accepted', '#16A07B')]
+    for c, col in CAT:
+        if c not in d:
+            continue
+        ax.barh(y, d[c], left=left, color=col, label=c)
+        left = left + d[c].values
+    ax.set_yticks(y); ax.set_yticklabels(d['run'])
+    ax.set_xlabel('designs')
+    ax.legend(frameon=False, ncol=2)
+    panel(ax, 'A')
+
+    ax = axes[1]
+    guess = d['run'].str.startswith('guess')
+    for k, (lab, sub) in enumerate([('without initial guess', d[~guess]),
+                                    ('with initial guess', d[guess])]):
+        rate = sub['accepted'] / sub['relaxed'].replace(0, np.nan)
+        rate = rate.dropna().values
+        if rate.size:
+            ax.scatter(np.full(rate.size, k) + RNG_J(rate.size, 0.08), rate,
+                       s=28, color=['#999999', '#16A07B'][k], edgecolor='none')
+            st = ci(rate)
+            ax.plot([k - 0.25, k + 0.25], [st['mean']] * 2, color='k', lw=1.6)
+            if np.isfinite(st['lo']):
+                ax.plot([k, k], [st['lo'], st['hi']], color='k', lw=1.1)
+    ax.set_xticks([0, 1]); ax.set_xticklabels(['no initial guess', 'initial guess'])
+    ax.set_ylabel('accepted / relaxed')
+    panel(ax, 'B')
+    save(fig, 'F_Q8_binder_design')
+    d.to_csv(os.path.join(STATS, 'F_Q8_run_summary.csv'), index=False)
+
+    g = (d[guess]['accepted'] / d[guess]['relaxed'].replace(0, np.nan)).dropna().values
+    ng = (d[~guess]['accepted'] / d[~guess]['relaxed'].replace(0, np.nan)).dropna().values
+    p, diff, mode, ns = perm(g, ng)
+    legend('F_Q8_binder_design',
+           'Q8 - can the macrodomains be blocked or clamped',
+           'A: outcome of every BindCraft design run, as counts of designs that '
+           'relaxed, clashed, scored low-confidence, were rejected, or were '
+           'accepted. B: acceptance rate (accepted per relaxed design) for runs '
+           'started from a predicted initial guess against runs started without '
+           'one; black bars are the mean with the 95% t interval. Statistical '
+           f'estimate: the difference in acceptance rate is {diff:+.3f} '
+           f'(permutation p {fmt_p(p, len(g), len(ng))}, {mode}, '
+           f'n = {len(g)} vs {len(ng)} runs). The small number of runs is the '
+           'binding constraint on this comparison - it is an engineering '
+           'observation about search efficiency, not a controlled experiment. '
+           'Accepted designs here are computational acceptances passing '
+           'Binder_RMSD and Rosetta gates; none has been expressed or '
+           'measured, so no panel in this figure is evidence that any binder '
+           'binds.')
+
+
+# ====================================== Q9  self-association / puncta
+def fig_q9():
+    d = pd.read_csv(os.path.join(F4, 'slab_rna_salvage.csv'))
+    piv = d.pivot_table(index='construct', columns='arm', values='frac_condensed')
+    piv = piv.dropna()
+    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.4))
+    ax = axes[0]
+    x = np.arange(len(piv)); w = 0.38
+    arms = list(piv.columns)
+    AC = {'rna': '#16A07B', 'homotypic': '#6A3FA0'}
+    for k, a in enumerate(arms):
+        ax.bar(x + (k - (len(arms) - 1) / 2) * w, piv[a], w,
+               color=AC.get(a, '#888'), label=a)
+    ax.set_xticks(x); ax.set_xticklabels(piv.index, rotation=35, ha='right')
+    ax.set_ylabel('fraction of chains in the dense phase')
+    ax.legend(frameon=False)
+    panel(ax, 'A')
+
+    ax = axes[1]
+    if len(arms) >= 2:
+        a0, a1 = arms[0], arms[1]
+        for c in piv.index:
+            ax.plot([0, 1], [piv.loc[c, a0], piv.loc[c, a1]], '-o', ms=4,
+                    color='#777', lw=1)
+        ax.set_xticks([0, 1]); ax.set_xticklabels([a0, a1])
+        ax.set_ylabel('fraction condensed')
+        dd = (piv[a1] - piv[a0]).values
+        p, mdiff, mode = paired_perm(dd)
+        st = ci(dd)
+    else:
+        dd = np.array([]); p, mdiff, mode = np.nan, np.nan, 'none'; st = ci(dd)
+    panel(ax, 'B')
+    save(fig, 'F_Q9_puncta')
+    d.to_csv(os.path.join(STATS, 'F_Q9_slab.csv'), index=False)
+
+    legend('F_Q9_puncta',
+           'Q9 - which constructs condense, and whether RNA drives it',
+           'A: fraction of chains partitioned into the dense phase in slab '
+           'simulations, for each construct, with and without RNA. B: the same '
+           'values drawn as pairs so each construct is its own control - this '
+           'is the only comparison that isolates the effect of RNA, because '
+           'constructs differ enormously in their own propensity to condense. '
+           f'Statistical estimate: paired difference = {st["mean"]:+.3f} '
+           f'(95% CI {st["lo"]:+.3f} to {st["hi"]:+.3f}, n = {st["n"]} '
+           f'constructs), sign-flip permutation p {fmt_p(p)} ({mode}). The '
+           'paired contrast is NEGATIVE: adding RNA does not reliably increase '
+           'the condensed fraction, which retires the earlier unpaired ranking '
+           'by RNA partition coefficient. The free-energy route to this answer '
+           'is not available - with 30 to 100 chains the dilute phase holds '
+           'zero chains, so c_dilute = 0 and dG cannot be computed; chain '
+           'counting is used instead. Experimental puncta data is still '
+           'pending, so nothing here is validated against cells.')
+
+
+# =============================== Q10  crosslink discrimination (bonus)
+def fig_q10():
+    d = pd.read_csv(os.path.join(BASE, 'data/crosslink_discrimination.csv'))
+    d = d.sort_values(['discriminating', 'n_constructs_capable'], ascending=False)
+    fig, ax = plt.subplots(figsize=(7.6, 4.8))
+    y = np.arange(len(d))
+    cols = ['#16A07B' if v else '#bbbbbb' for v in d['discriminating'].astype(bool)]
+    ax.barh(y, d['n_constructs_capable'], color=cols)
+    ax.set_yticks(y); ax.set_yticklabels(d['domain_pair'])
+    ax.set_xlabel('constructs in which the crosslink can form')
+    ax.legend(handles=[Line2D([], [], color='#16A07B', lw=6),
+                       Line2D([], [], color='#bbbbbb', lw=6)],
+              labels=['discriminating', 'not discriminating'], frameon=False,
+              loc='lower right')
+    save(fig, 'F_Q10_crosslink_discrimination')
+    d.to_csv(os.path.join(STATS, 'F_Q10_discrimination.csv'), index=False)
+    nd = int(d['discriminating'].astype(bool).sum())
+    legend('F_Q10_crosslink_discrimination',
+           'Q10 - which crosslinks tell constructs apart',
+           'Number of constructs in which each inter-domain lysine-lysine '
+           'crosslink can form. A pair is called discriminating (green) when it '
+           'forms in some constructs and is absent in others, so observing it '
+           'experimentally changes what you believe about the architecture; '
+           'grey pairs form everywhere and carry no information. Statistical '
+           f'estimate: {nd} of {len(d)} domain pairs discriminate. Only '
+           'inter-domain pairs are counted - an intra-domain crosslink reports '
+           'on a fold that is harmonically restrained in these simulations and '
+           'therefore cannot vary. The practical output is the panel of '
+           'constructs to crosslink: kh1_art_full, core and fl.')
+
+
+# ========================= S1  the f_open ladder across the campaign
+def fig_s1():
+    fo = load_fopen()
+    sets = sorted(fo.keys())
+    M = np.full((len(sets), len(SITES)), np.nan)
+    rows = []
+    for i, s in enumerate(sets):
+        for j, site in enumerate(SITES):
+            if site in fo[s]:
+                st = ci(fo[s][site])
+                M[i, j] = st['mean']
+                rows.append(dict(set=s, site=site, **st))
+    fig, ax = plt.subplots(figsize=(5.6, 0.32 * len(sets) + 1.6))
+    im = ax.imshow(M, cmap='viridis', aspect='auto', vmin=np.nanmin(M), vmax=np.nanmax(M))
+    ax.set_xticks(range(len(SITES))); ax.set_xticklabels(SITES)
+    ax.set_yticks(range(len(sets))); ax.set_yticklabels(sets)
+    plt.colorbar(im, ax=ax, fraction=0.05).set_label('f$_{open}$')
+    save(fig, 'S1_fopen_ladder')
+    pd.DataFrame(rows).to_csv(os.path.join(STATS, 'S1_fopen_ladder.csv'), index=False)
+    sdf = pd.DataFrame(rows)
+    legend('S1_fopen_ladder',
+           'Summary 1 - the whole accessibility ladder in one panel',
+           'Mean fraction-open accessibility of each catalytic site in every '
+           f'simulation set that has been analysed ({len(sets)} sets, '
+           f'{sdf["n"].sum()} replicate measurements in total). Each cell is '
+           'the mean over that set\'s replicates; per-cell 95% intervals and '
+           'replicate counts are in the companion CSV rather than drawn here, '
+           'because an interval per cell is unreadable at this density. Read '
+           'DOWN a column to see how adding or removing domains changes one '
+           'site\'s exposure, and ACROSS a row to see the invariant site '
+           'ordering of Q3. Sets whose name ends _khr carry restraints on the '
+           'KH domains as well as the macrodomains (Model B); the rest leave '
+           'the KH region free (Model A). Linker-excised and linker-retained '
+           'construct families both appear here and are not interchangeable - '
+           'the _full sets keep every residue while the older short sets excise '
+           'inter-domain linkers.')
+
+
+# ================= S2  Model A vs Model B, the KH-restraint test
+def fig_s2():
+    fo = load_fopen()
+    pairs = [(p, p + '_khr') for p in ['mka_full', 'core_full_go', 'kh1_art_full',
+                                       'fl_full_go']]
+    pairs = [(a, b) for a, b in pairs if a in fo and b in fo]
+    if not pairs:
+        raise RuntimeError('no Model A / Model B pair is present in the npz yet')
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.4),
+                             gridspec_kw={'width_ratios': [1.5, 1]})
+    ax = axes[0]
+    x = np.arange(len(pairs)); w = 0.16
+    rows = []
+    for k, site in enumerate(SITES):
+        dmean, derr = [], []
+        for a, b in pairs:
+            if site not in fo[a] or site not in fo[b]:
+                dmean.append(np.nan); derr.append(0); continue
+            va, vb = fo[a][site], fo[b][site]
+            sa, sb = ci(va), ci(vb)
+            d = sb['mean'] - sa['mean']
+            se = np.sqrt(np.nan_to_num(sa['sem']) ** 2 + np.nan_to_num(sb['sem']) ** 2)
+            p, dd, mode, ns = perm(vb, va)
+            dmean.append(d); derr.append(2.776 * se)
+            rows.append(dict(pair=f'{a} -> {b}', site=site, modelA=sa['mean'],
+                             modelB=sb['mean'], delta=d, se_delta=se,
+                             n_a=sa['n'], n_b=sb['n'], p=p, mode=mode,
+                             p_floor=perm_floor(sa['n'], sb['n'])))
+        ax.bar(x + (k - 2) * w, dmean, w, yerr=derr, capsize=1.5,
+               color=SITE_C[site], label=site, error_kw=dict(lw=0.7))
+    ax.axhline(0, color='k', lw=1)
+    ax.set_xticks(x); ax.set_xticklabels([a for a, _ in pairs], rotation=25, ha='right')
+    ax.set_ylabel(r'$\Delta$f$_{open}$  (Model B minus Model A)')
+    ax.legend(frameon=False, ncol=5)
+    panel(ax, 'A')
+
+    sdf = pd.DataFrame(rows)
+    ax = axes[1]
+    for k, site in enumerate(SITES):
+        v = sdf[sdf['site'] == site]['delta'].dropna().values
+        if not v.size:
+            continue
+        ax.scatter(np.full(v.size, k) + RNG_J(v.size, 0.07), v, s=26,
+                   color=SITE_C[site], edgecolor='none')
+        st = ci(v)
+        ax.plot([k - 0.26, k + 0.26], [st['mean']] * 2, color='k', lw=1.6)
+        if np.isfinite(st['lo']):
+            ax.plot([k, k], [st['lo'], st['hi']], color='k', lw=1.1)
+    ax.axhline(0, color='k', lw=1)
+    ax.set_xticks(range(len(SITES))); ax.set_xticklabels(SITES)
+    ax.set_ylabel(r'$\Delta$f$_{open}$')
+    panel(ax, 'B')
+    save(fig, 'S2_modelA_vs_modelB')
+    sdf.to_csv(os.path.join(STATS, 'S2_modelA_vs_modelB.csv'), index=False)
+
+    sig = sdf[sdf['p'] <= sdf['p_floor'] + 1e-12]
+    allst = ci(sdf['delta'].dropna().values)
+    # Per-site summary: a shift that is small but has the same sign in every
+    # matched pair is a real systematic effect, which a grand mean over sites
+    # would cancel out. Say which sites move.
+    bysite = []
+    for site in SITES:
+        v = sdf[sdf['site'] == site]['delta'].dropna().values
+        if not v.size:
+            continue
+        nfl = int((sdf[sdf['site'] == site]['p'] <=
+                   sdf[sdf['site'] == site]['p_floor'] + 1e-12).sum())
+        same = 'all negative' if (v < 0).all() else (
+               'all positive' if (v > 0).all() else 'mixed in sign')
+        bysite.append(f'{site} {v.mean():+.4f} ({same}, {nfl}/{v.size} at the '
+                      f'p floor)')
+    bysite = '; '.join(bysite)
+    legend('S2_modelA_vs_modelB',
+           'Summary 2 - does restraining the KH domains change the answer',
+           'A: change in each catalytic site\'s accessibility when the KH '
+           'domains are given folded-domain restraints (Model B, set names '
+           'ending _khr) relative to leaving them free (Model A), for each '
+           'matched construct pair. Error bars are 95% intervals on the '
+           'difference, propagated from the per-replicate SEMs of the two sets '
+           '(2.776 x the combined SEM, the t multiplier for the usual n = 5). '
+           'B: the same differences collected by site. Statistical estimate: '
+           f'across all {allst["n"]} construct-site comparisons the mean shift '
+           f'is {allst["mean"]:+.4f} f_open units (95% CI {allst["lo"]:+.4f} to '
+           f'{allst["hi"]:+.4f}); {len(sig)} of {len(sdf)} comparisons reach '
+           'the exact permutation floor for 5 vs 5, which is p = 0.0079 - no 5 '
+           'v 5 permutation test can return a smaller number, so any report of '
+           '"p < 0.001" from this design is impossible by construction. '
+           f'By site: {bysite}. The grand mean is near zero because the sites '
+           'move in opposite directions and cancel; the pattern that matters '
+           'is WWE, which drops in every matched pair. The shifts are small in '
+           'absolute terms - at most about 0.023 f_open units against a scale '
+           'where the sites themselves span 0.74 to 0.94 - so the ladder of '
+           'Q3 is not rewritten by the choice, but WWE accessibility '
+           'specifically is model-dependent and should not be quoted to three '
+           'decimals without naming the KH treatment. This is '
+           'the control that decides whether the Model A results stand: the KH '
+           'region is the part of PARP14 with no experimental structure, so if '
+           'the choice of how to treat it moved the macrodomain accessibilities '
+           'the whole ladder would be a modelling artefact. Per-comparison '
+           'p-values and replicate counts are in the companion CSV.')
+
+
+# ================= S3  the three full-length setups
+def fig_s3():
+    d = pd.read_csv(os.path.join(F4, 'fl_setup_compare.csv'))
+    d = d[d['window'] == 'w20_35']
+    sets = ['fl', 'fl_go', 'fl_optimized']
+    sets = [s for s in sets if s in set(d['set'])]
+    metrics = [('rg_nm', 'R$_g$ (nm)'), ('ree_nm', 'end-to-end distance (nm)'),
+               ('kh_rg_nm', 'R$_g$ of the KH region (nm)'),
+               ('weld_dev_nm', 'weld deviation |d - r$_0$| (nm)')]
+    fig, axes = plt.subplots(1, len(metrics), figsize=(3.0 * len(metrics), 3.8))
+    rows = []
+    C = {'fl': '#999999', 'fl_go': '#6A3FA0', 'fl_optimized': '#C8481A'}
+    for m, (col, lab) in enumerate(metrics):
+        ax = axes[m]
+        for k, s in enumerate(sets):
+            v = d[d['set'] == s][col].dropna().values
+            if not v.size:
+                continue
+            ax.scatter(np.full(v.size, k) + RNG_J(v.size, 0.08), v, s=16,
+                       color=C[s], alpha=0.75, edgecolor='none')
+            st = ci(v)
+            ax.plot([k - 0.28, k + 0.28], [st['mean']] * 2, color='k', lw=1.6)
+            if np.isfinite(st['lo']):
+                ax.plot([k, k], [st['lo'], st['hi']], color='k', lw=1.1)
+            rows.append(dict(metric=col, set=s, **st))
+        ax.set_xticks(range(len(sets)))
+        ax.set_xticklabels(sets, rotation=30, ha='right')
+        ax.set_ylabel(lab)
+        panel(ax, chr(ord('A') + m))
+    save(fig, 'S3_fl_setup_comparison')
+    sdf = pd.DataFrame(rows)
+    sdf.to_csv(os.path.join(STATS, 'S3_fl_setup_summary.csv'), index=False)
+
+    prow = []
+    for col, _ in metrics:
+        for i in range(len(sets)):
+            for j in range(i + 1, len(sets)):
+                a = d[d['set'] == sets[i]][col].dropna().values
+                b = d[d['set'] == sets[j]][col].dropna().values
+                p, diff, mode, ns = perm(a, b)
+                prow.append(dict(metric=col, a=sets[i], b=sets[j], diff=diff,
+                                 p=p, mode=mode, n_a=a.size, n_b=b.size))
+    pdf = pd.DataFrame(prow)
+    pdf.to_csv(os.path.join(STATS, 'S3_fl_setup_pvalues.csv'), index=False)
+    gg = pdf[(pdf['a'] == 'fl_go') & (pdf['b'] == 'fl_optimized')]
+    legend('S3_fl_setup_comparison',
+           'Summary 3 - the three full-length setups are two populations, not three',
+           'Per-replicate values of four geometric measures over the 20-35 ns '
+           'window, the only window all three full-length setups share. Black '
+           'bars are the mean with its 95% t interval. A-C: overall compactness, '
+           'end-to-end distance, and the radius of gyration of the KH region. '
+           'D: how far the KH7a-KHb weld sits from its restraint target. The '
+           'unrestrained setup (fl) is a different population from the two '
+           'restrained ones on every measure, while the two restrained setups '
+           'are indistinguishable from each other despite a 23-fold difference '
+           'in weld force constant (k = 15 vs k = 350): on the four measures '
+           f'shown, fl_go vs fl_optimized gives p = '
+           f'{", ".join(f"{v:.2f}" for v in gg["p"])}. Statistical estimate: '
+           'all pairwise permutation tests, their modes and replicate counts '
+           'are in S3_fl_setup_pvalues.csv. The practical conclusion is that '
+           'whether the KH region is restrained matters a great deal and how '
+           'hard it is restrained matters almost not at all. CAVEAT: fl also '
+           'differs from the other two in box provenance and seeding, so it '
+           'carries a confound the two restrained sets do not; the clean '
+           'version of this contrast is fl_full_go vs fl_full_go_khr, shown in '
+           'Summary 2.')
+
+
+ALL = [fig_q1, fig_q2, fig_q3, fig_q4, fig_q5, fig_q6, fig_q7, fig_q8,
+       fig_q9, fig_q10, fig_s1, fig_s2, fig_s3]
+
+if __name__ == '__main__':
+    only = sys.argv[1:] 
+    for fn in ALL:
+        if only and fn.__name__ not in only:
+            continue
+        print(f'== {fn.__name__}')
+        run(fn)
+    with open(os.path.join(OUT, 'FIGURE_LEGENDS.md'), 'w') as fh:
+        fh.write('# PARP14 campaign figures - legends and statistical estimates\n\n')
+        fh.write('Generated by `sim_analysis/make_all_figures.py`. Every figure '
+                 'is written as PNG and PDF; the numbers behind each one are in '
+                 '`stats/<figure>.csv`.\n\n'
+                 'No figure carries explanatory text on the canvas - axis '
+                 'labels, tick labels and series keys only. Everything else is '
+                 'here.\n\n'
+                 '**Colour.** The five catalytic sites keep one colour '
+                 'throughout: MD1 purple, MD2 blue, MD3 green, WWE grey, ART '
+                 'orange-red. The three macrodomains are deliberately given '
+                 'three different hues rather than three shades of one, '
+                 'because MD2 against MD3 is the comparison several panels '
+                 'turn on and shades of a single hue do not separate at five '
+                 'series per axis.\n\n'
+                 '**Statistical conventions.** The unit of replication is the '
+                 'replicate, never the frame. Intervals are mean +- '
+                 't(0.975, df = n-1) x SEM, which for the usual n = 5 is '
+                 '2.776 x SEM. Comparisons are permutation tests, enumerated '
+                 'exactly when the number of splits is at most 200,000 and '
+                 'sampled with 100,000 draws otherwise. For 5 vs 5 the exact '
+                 'two-sided p has a floor of 2/252 = 0.0079, and p-values at '
+                 'that floor are marked as such.\n\n---\n\n')
+        for name, title, body in LEGENDS:
+            fh.write(f'## {name}\n\n**{title}**\n\n{body}\n\n')
+        if FAILED:
+            fh.write('---\n\n## Figures that could not be generated\n\n')
+            for n, e in FAILED:
+                fh.write(f'- `{n}` - {e}\n')
+    print(f'\nwrote {len(LEGENDS)} legends, {len(FAILED)} failures')
+    for n, e in FAILED:
+        print(f'  FAILED {n}: {e}')

@@ -749,3 +749,31 @@ def register_cli_folders(args):
     for folder in folders:
         keys.append(register_external_folder(folder, units=units))
     return keys
+
+
+# ---------------------------------------------------------------------------
+# Sets completed 2026-12-12. Registered 2026-12-13.
+#
+# Each is DERIVED from its parent rather than retyped. The parents differ from
+# these only in the restraint file -- same span, same units, same local block
+# boundaries -- so a hand-copied duplicate here would be one more stale copy of
+# the kind that has already produced wrong figures in this tree (the md1 vs
+# md1l1 DOMAIN_UNITS split).
+# ---------------------------------------------------------------------------
+_DERIVED = [
+    ('mka_full_khr',     'mka_full',     ' + KH domains restrained (Model B)'),
+    ('core_full_go_khr', 'core_full_go', ' + KH domains restrained (Model B)'),
+    ('kh1_art_full_khr', 'kh1_art_full', ' + KH domains restrained (Model B)'),
+    ('fl_full_go',       'fl',           ' + Go-model KH7a-KHb weld (Model A)'),
+    ('fl_full_go_khr',   'fl',           ' + Go weld + KH restrained (Model B)'),
+]
+
+for _child, _parent, _suffix in _DERIVED:
+    _sys = 'parp14_' + _child
+    SETS[_child] = dict(SETS[_parent])
+    SETS[_child]['sysname'] = _sys
+    SETS[_child]['label'] = SETS[_parent]['label'] + _suffix
+    if _parent in CONSTRUCT_DOMAINS:
+        CONSTRUCT_DOMAINS[_child] = {_sys: list(next(iter(CONSTRUCT_DOMAINS[_parent].values())))}
+    if _parent in CONTIGUOUS_FL_RANGE:
+        CONTIGUOUS_FL_RANGE[_child] = CONTIGUOUS_FL_RANGE[_parent]
