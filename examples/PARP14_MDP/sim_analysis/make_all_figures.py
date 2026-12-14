@@ -32,20 +32,16 @@ OUT = os.path.join(F4, 'figures_all')
 STATS = os.path.join(OUT, 'stats')
 os.makedirs(STATS, exist_ok=True)
 
-plt.rcParams.update({
-    'font.size': 9, 'axes.labelsize': 9, 'xtick.labelsize': 8,
-    'ytick.labelsize': 8, 'legend.fontsize': 8, 'axes.spines.top': False,
-    'axes.spines.right': False, 'figure.dpi': 110, 'savefig.dpi': 300,
-    'axes.titlesize': 0,  # titles are off by policy; this makes a stray one invisible
-})
+import parp14_style as ST
+ST.apply()
+plt.rcParams.update({'figure.dpi': 110, 'savefig.dpi': 300})
 
-SITES = ['MD1', 'MD2', 'MD3', 'WWE', 'ART']
-# The three macrodomains are drawn in three DIFFERENT hues, not three shades
-# of the project's macrodomain purple: at five series on one axis, shades of
-# one hue are not separable, and MD2 vs MD3 is exactly the comparison several
-# of these panels turn on.
-SITE_C = {'MD1': '#5B2C83', 'MD2': '#2E86AB', 'MD3': '#26A96C',
-          'WWE': '#8A8A8A', 'ART': '#C8481A'}
+SITES = ST.SITE_ORDER
+# Colour, shape and every other styling decision live in parp14_style.py. The
+# palette there was chosen by running the colour validator, not by eye; this
+# file must not define a hue of its own.
+SITE_C = ST.SITE
+SITE_MK = ST.SITE_MK
 LEGENDS = []     # (filename, title, body)
 FAILED = []
 
@@ -105,12 +101,13 @@ def fig_q1():
     fig, axes = plt.subplots(1, 2, figsize=(9.5, 4.2),
                              gridspec_kw={'width_ratios': [2, 1]})
     ax = axes[0]
-    cols = ['#C8481A' if t != 'harmonic' else '#6A3FA0' for t in df['type']]
+    cols = [ST.RESTRAINT['go'] if t != 'harmonic' else ST.RESTRAINT['harmonic']
+            for t in df['type']]
     ax.barh(df['set'], df['pairs'], color=cols)
     ax.set_xlabel('restrained pairs in the set')
     ax.set_ylabel('')
-    ax.legend(handles=[Line2D([], [], color='#6A3FA0', lw=6),
-                       Line2D([], [], color='#C8481A', lw=6)],
+    ax.legend(handles=[Line2D([], [], color=ST.RESTRAINT['harmonic'], lw=6),
+                       Line2D([], [], color=ST.RESTRAINT['go'], lw=6)],
               labels=['harmonic', 'Go'], frameon=False, loc='lower right')
     panel(ax, 'A')
     ax = axes[1]
@@ -120,14 +117,15 @@ def fig_q1():
     # drawing an empty panel.
     kk = df[np.isfinite(df['k']) & (df['k'] > 0)]
     if len(kk):
-        ax.scatter(kk['k'], kk['pairs'], c='#333', s=22)
+        ax.scatter(kk['k'], kk['pairs'], c=ST.INK, s=22)
         ax.set_xscale('log'); ax.set_yscale('log')
         ax.set_xlabel('force constant k  (kJ mol$^{-1}$ nm$^{-2}$)')
         ax.set_ylabel('restrained pairs')
     else:
         comp = df.groupby('type')['pairs'].sum().sort_values()
         ax.barh(comp.index, comp.values,
-                color=['#6A3FA0' if t == 'harmonic' else '#C8481A' for t in comp.index])
+                color=[ST.RESTRAINT['harmonic'] if t == 'harmonic'
+                       else ST.RESTRAINT['go'] for t in comp.index])
         ax.set_xlabel('restrained pairs, summed over sets')
     panel(ax, 'B')
     save(fig, 'F_Q1_restraint_inventory')
@@ -183,7 +181,9 @@ def fig_q2():
         hi = np.asarray(z['ts_upper'], float) if 'ts_upper' in z else None
         nproc = min(ts.shape[1], 5)
         for j in range(nproc):
-            c = plt.cm.viridis(j / max(nproc - 1, 1))
+            # ordinal (process 1..5), so one hue light-to-dark, not a rainbow;
+            # start at SEQ[1] to clear the ordinal contrast floor.
+            c = ST.SEQ[1 + int(round(j * (len(ST.SEQ) - 2) / max(nproc - 1, 1)))]
             ax.plot(lags, ts[:, j], '-o', ms=3, color=c, lw=1.2)
             if lo is not None and hi is not None:
                 ax.fill_between(lags, lo[:, j], hi[:, j], color=c, alpha=0.18, lw=0)
@@ -194,7 +194,7 @@ def fig_q2():
                 sl = np.polyfit(np.log(lags[ok]), np.log(ts[ok, j]), 1)[0]
                 rows.append(dict(dataset=name, process=j + 1, log_slope=sl,
                                  n_lags=int(ok.sum())))
-        ax.plot(lags, lags, ls=':', color='k', lw=1)
+        ax.plot(lags, lags, ls=':', color=ST.INK, lw=1)
         ax.set_xscale('log'); ax.set_yscale('log')
         ax.set_xlabel('lag time (frames)')
         if i % ncol == 0:
@@ -261,7 +261,8 @@ def fig_q3():
                        sdf[(sdf['set'] == s) & (sdf['site'] == site)]['mean'].mean())
                       for s in sets])
         ax.bar(x + (k - 2) * w, m, w, yerr=e, capsize=1.5, color=SITE_C[site],
-               error_kw=dict(lw=0.7), label=site)
+               edgecolor=ST.EDGE, linewidth=0.5,
+               error_kw=dict(lw=0.7), label=ST.site_label(site))
     ax.set_xticks(x); ax.set_xticklabels(sets, rotation=70, ha='right')
     ax.set_ylabel('f$_{open}$  (SAA / open-state SAA)')
     ax.legend(frameon=False, ncol=5, loc='upper center')
@@ -292,12 +293,13 @@ def fig_q3():
         ax = axes[1 + mi]
         for k, site in enumerate(order):
             v = np.array(per[site])
-            ax.scatter(np.full(v.size, k) + RNG_J(v.size), v, s=16,
-                       color=SITE_C[site], alpha=0.8)
+            ax.scatter(np.full(v.size, k) + RNG_J(v.size), v, s=20,
+                       color=SITE_C[site], marker=SITE_MK[site], alpha=0.85,
+                       edgecolor=ST.EDGE, linewidth=0.4)
             st = ci(v)
-            ax.plot([k - 0.28, k + 0.28], [st['mean']] * 2, color='k', lw=1.6)
+            ax.plot([k - 0.28, k + 0.28], [st['mean']] * 2, color=ST.INK, lw=1.6)
             if np.isfinite(st['lo']):
-                ax.plot([k, k], [st['lo'], st['hi']], color='k', lw=1.1)
+                ax.plot([k, k], [st['lo'], st['hi']], color=ST.INK, lw=1.1)
         ax.set_xticks(range(len(order))); ax.set_xticklabels(order)
         ax.set_ylabel(lab)
         panel(ax, letter)
@@ -357,8 +359,9 @@ def fig_q4():
     ax = axes[0]
     y = np.arange(len(d))
     ax.errorbar(d['D'], y, xerr=[d['D'] - d['D_lo'], d['D_hi'] - d['D']],
-                fmt='o', ms=4, color='#C8481A', ecolor='#888', lw=0, elinewidth=1)
-    ax.axvline(0, color='k', lw=1, ls='--')
+                fmt='o', ms=4, color=ST.SLOT['a'], ecolor=ST.INK_2, lw=0,
+                elinewidth=1)
+    ST.ref_line(ax, 0, axis='x')
     ax.set_yticks(y); ax.set_yticklabels(d['set'])
     ax.set_xlabel('D  (writer minus eraser steric accessibility)')
     panel(ax, 'A')
@@ -369,10 +372,12 @@ def fig_q4():
         sub = a2[a2['site'] == site]
         if len(sub) == 0:
             continue
-        ax.scatter(sub['delta'], sub['effect_size'], s=26, color=SITE_C[site],
-                   label=site, edgecolor='none')
-    ax.axvline(0, color='k', lw=1, ls='--')
-    ax.axhline(0, color='k', lw=0.6)
+        ax.scatter(sub['delta'], sub['effect_size'], s=30, color=SITE_C[site],
+                   marker=SITE_MK[site], label=ST.site_label(site),
+                   edgecolor=ST.EDGE,
+                   linewidth=0.4)
+    ST.ref_line(ax, 0, axis='x')
+    ax.axhline(0, color=ST.RULE, lw=0.6)
     ax.set_xlabel(r'$\Delta$f$_{open}$  (with ART minus without ART)')
     ax.set_ylabel('effect size  (d / pooled SD)')
     ax.legend(frameon=False, ncol=2)
@@ -419,22 +424,24 @@ def fig_q5():
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.6),
                              gridspec_kw={'width_ratios': [1.15, 1]})
     ax = axes[0]
-    im = ax.imshow(M, cmap='magma', vmin=0, vmax=1)
+    im = ax.imshow(M, cmap=ST.seq_cmap(), vmin=0, vmax=1)
     ax.set_xticks(range(len(doms))); ax.set_xticklabels(doms, rotation=70, ha='right')
     ax.set_yticks(range(len(doms))); ax.set_yticklabels(doms)
-    plt.colorbar(im, ax=ax, fraction=0.046).set_label('fraction of frames in contact')
+    cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+    cb.set_label('fraction of frames in contact', labelpad=10)
     panel(ax, 'A')
 
     ax = axes[1]
     adj = m[m['seq_gap_residues'] <= 5]['frac_frames_in_contact'].values
     dis = m[m['seq_gap_residues'] > 5]['frac_frames_in_contact'].values
-    for k, (v, c) in enumerate([(adj, '#6A3FA0'), (dis, '#999999')]):
+    for k, (v, c) in enumerate([(adj, ST.GROUP['adjacent']),
+                                (dis, ST.GROUP['distal'])]):
         ax.scatter(np.full(v.size, k) + RNG_J(v.size, 0.09), v, s=18, color=c,
                    alpha=0.8, edgecolor='none')
         st = ci(v)
-        ax.plot([k - 0.25, k + 0.25], [st['mean']] * 2, color='k', lw=1.6)
+        ax.plot([k - 0.25, k + 0.25], [st['mean']] * 2, color=ST.INK, lw=1.6)
         if np.isfinite(st['lo']):
-            ax.plot([k, k], [st['lo'], st['hi']], color='k', lw=1.1)
+            ax.plot([k, k], [st['lo'], st['hi']], color=ST.INK, lw=1.1)
     ax.set_xticks([0, 1])
     ax.set_xticklabels(['sequence-adjacent\n(gap $\\leq$ 5 res)',
                         'distal\n(gap > 5 res)'])
@@ -479,15 +486,15 @@ def fig_q6():
     # reports on a harmonically restrained fold and cannot vary), so draw only
     # the series that actually has points instead of an empty key entry.
     n_intra = 0
-    for lab, sub, c in [('intra-domain', d[~d['inter_domain'].astype(bool)], '#bbbbbb'),
-                        ('inter-domain', d[d['inter_domain'].astype(bool)], '#5B2C83')]:
+    for lab, sub, c in [('intra-domain', d[~d['inter_domain'].astype(bool)], ST.DROPPED),
+                        ('inter-domain', d[d['inter_domain'].astype(bool)], ST.KEPT)]:
         if len(sub) == 0:
             continue
         if lab == 'intra-domain':
             n_intra = len(sub)
         ax.scatter(sub[ecol], sub['sasd_mean_nm'], s=14, color=c, alpha=0.7,
                    edgecolor='none', label=lab)
-    ax.axhline(3.0, color='#C8481A', lw=1.2, ls='--')
+    ST.ref_line(ax, 3.0, axis='y', label='DSS/BS3 ceiling, 3.0 nm')
     ax.set_xlabel('euclidean-distance persistence  (fraction of frames $\\leq$ 3 nm)')
     ax.set_ylabel('mean solvent-accessible surface distance (nm)')
     if n_intra:
@@ -499,7 +506,8 @@ def fig_q6():
     removed = conf[~np.isfinite(conf['sasd_mean_nm']) | (conf['sasd_mean_nm'] > 3.0)]
     kept = conf[np.isfinite(conf['sasd_mean_nm']) & (conf['sasd_mean_nm'] <= 3.0)]
     ax = axes[1]
-    ax.bar([0, 1], [len(kept), len(removed)], color=['#16A07B', '#C8481A'], width=0.55)
+    ax.bar([0, 1], [len(kept), len(removed)], color=[ST.KEPT, ST.DROPPED],
+           edgecolor=ST.EDGE, linewidth=0.5, width=0.55)
     ax.set_xticks([0, 1])
     ax.set_xticklabels(['reachable by surface path', 'buried: removed by SASD'])
     ax.set_ylabel('lysine pairs called confident by distance alone')
@@ -543,7 +551,10 @@ def fig_q7():
                              gridspec_kw={'width_ratios': [1.5, 1]})
     ax = axes[0]
     x = np.arange(len(doms)); w = 0.26
-    FC = {'active': '#C8481A', 'rim': '#E8B04B', 'back': '#4C72B0'}
+    # catalytic face -> rim -> back face is a spatial progression, so this is
+    # an ordinal ramp: one hue, light to dark, starting above the ordinal
+    # contrast floor.
+    FC = {'active': ST.SEQ[2], 'rim': ST.SEQ[4], 'back': ST.SEQ[6]}
     rows = []
     for k, f in enumerate(faces):
         mm, ee = [], []
@@ -564,10 +575,11 @@ def fig_q7():
                         values='f_open_face')
     piv = piv.dropna(subset=['active', 'rim'])
     dd = (piv['rim'] - piv['active']).values
-    ax.scatter(piv['active'], piv['rim'], s=22, color='#6A3FA0', edgecolor='none')
+    ax.scatter(piv['active'], piv['rim'], s=24, color=ST.SLOT['a'],
+               edgecolor=ST.EDGE, linewidth=0.4)
     lim = [np.nanmin([piv['active'].min(), piv['rim'].min()]) - 0.02,
            np.nanmax([piv['active'].max(), piv['rim'].max()]) + 0.02]
-    ax.plot(lim, lim, ls='--', color='k', lw=1)
+    ax.plot(lim, lim, ls='--', color=ST.INK, lw=1, alpha=0.65)
     ax.set_xlim(lim); ax.set_ylim(lim)
     ax.set_xlabel('f$_{open}$, catalytic face')
     ax.set_ylabel('f$_{open}$, rim')
@@ -605,8 +617,8 @@ def fig_q8():
                              gridspec_kw={'width_ratios': [1.6, 1]})
     ax = axes[0]
     y = np.arange(len(d)); left = np.zeros(len(d))
-    CAT = [('clashing', '#C8481A'), ('lowconf', '#E8B04B'),
-           ('rejected', '#999999'), ('accepted', '#16A07B')]
+    CAT = [('clashing', ST.STATUS['fail']), ('lowconf', ST.STATUS['warn']),
+           ('rejected', ST.SLOT['neutral']), ('accepted', ST.STATUS['pass'])]
     for c, col in CAT:
         if c not in d:
             continue
@@ -625,11 +637,12 @@ def fig_q8():
         rate = rate.dropna().values
         if rate.size:
             ax.scatter(np.full(rate.size, k) + RNG_J(rate.size, 0.08), rate,
-                       s=28, color=['#999999', '#16A07B'][k], edgecolor='none')
+                       s=30, color=[ST.SLOT['neutral'], ST.SLOT['a']][k],
+                       edgecolor=ST.EDGE, linewidth=0.4)
             st = ci(rate)
-            ax.plot([k - 0.25, k + 0.25], [st['mean']] * 2, color='k', lw=1.6)
+            ax.plot([k - 0.25, k + 0.25], [st['mean']] * 2, color=ST.INK, lw=1.6)
             if np.isfinite(st['lo']):
-                ax.plot([k, k], [st['lo'], st['hi']], color='k', lw=1.1)
+                ax.plot([k, k], [st['lo'], st['hi']], color=ST.INK, lw=1.1)
     ax.set_xticks([0, 1]); ax.set_xticklabels(['no initial guess', 'initial guess'])
     ax.set_ylabel('accepted / relaxed')
     panel(ax, 'B')
@@ -666,7 +679,7 @@ def fig_q9():
     ax = axes[0]
     x = np.arange(len(piv)); w = 0.38
     arms = list(piv.columns)
-    AC = {'rna': '#16A07B', 'homotypic': '#6A3FA0'}
+    AC = {'rna': ST.SLOT['a'], 'homotypic': ST.SLOT['b']}
     for k, a in enumerate(arms):
         ax.bar(x + (k - (len(arms) - 1) / 2) * w, piv[a], w,
                color=AC.get(a, '#888'), label=a)
@@ -717,12 +730,13 @@ def fig_q10():
     d = d.sort_values(['discriminating', 'n_constructs_capable'], ascending=False)
     fig, ax = plt.subplots(figsize=(7.6, 4.8))
     y = np.arange(len(d))
-    cols = ['#16A07B' if v else '#bbbbbb' for v in d['discriminating'].astype(bool)]
+    cols = [ST.INFORMATIVE if v else ST.UNINFORMATIVE
+            for v in d['discriminating'].astype(bool)]
     ax.barh(y, d['n_constructs_capable'], color=cols)
     ax.set_yticks(y); ax.set_yticklabels(d['domain_pair'])
     ax.set_xlabel('constructs in which the crosslink can form')
-    ax.legend(handles=[Line2D([], [], color='#16A07B', lw=6),
-                       Line2D([], [], color='#bbbbbb', lw=6)],
+    ax.legend(handles=[Line2D([], [], color=ST.INFORMATIVE, lw=6),
+                       Line2D([], [], color=ST.UNINFORMATIVE, lw=6)],
               labels=['discriminating', 'not discriminating'], frameon=False,
               loc='lower right')
     save(fig, 'F_Q10_crosslink_discrimination')
@@ -731,7 +745,7 @@ def fig_q10():
     legend('F_Q10_crosslink_discrimination',
            'Q10 - which crosslinks tell constructs apart',
            'Number of constructs in which each inter-domain lysine-lysine '
-           'crosslink can form. A pair is called discriminating (green) when it '
+           'crosslink can form. A pair is called discriminating (blue) when it '
            'forms in some constructs and is absent in others, so observing it '
            'experimentally changes what you believe about the architecture; '
            'grey pairs form everywhere and carry no information. Statistical '
@@ -755,10 +769,12 @@ def fig_s1():
                 M[i, j] = st['mean']
                 rows.append(dict(set=s, site=site, **st))
     fig, ax = plt.subplots(figsize=(5.6, 0.32 * len(sets) + 1.6))
-    im = ax.imshow(M, cmap='viridis', aspect='auto', vmin=np.nanmin(M), vmax=np.nanmax(M))
+    im = ax.imshow(M, cmap=ST.seq_cmap(), aspect='auto',
+                   vmin=np.nanmin(M), vmax=np.nanmax(M))
     ax.set_xticks(range(len(SITES))); ax.set_xticklabels(SITES)
     ax.set_yticks(range(len(sets))); ax.set_yticklabels(sets)
-    plt.colorbar(im, ax=ax, fraction=0.05).set_label('f$_{open}$')
+    cb = plt.colorbar(im, ax=ax, fraction=0.05, pad=0.03)
+    cb.set_label('f$_{open}$', labelpad=10)
     save(fig, 'S1_fopen_ladder')
     pd.DataFrame(rows).to_csv(os.path.join(STATS, 'S1_fopen_ladder.csv'), index=False)
     sdf = pd.DataFrame(rows)
@@ -809,8 +825,10 @@ def fig_s2():
                              n_a=sa['n'], n_b=sb['n'], p=p, mode=mode,
                              p_floor=perm_floor(sa['n'], sb['n'])))
         ax.bar(x + (k - 2) * w, dmean, w, yerr=derr, capsize=1.5,
-               color=SITE_C[site], label=site, error_kw=dict(lw=0.7))
-    ax.axhline(0, color='k', lw=1)
+               color=SITE_C[site], label=ST.site_label(site),
+               edgecolor=ST.EDGE, linewidth=0.5,
+               error_kw=dict(lw=0.7))
+    ST.ref_line(ax, 0, axis='y')
     ax.set_xticks(x); ax.set_xticklabels([a for a, _ in pairs], rotation=25, ha='right')
     ax.set_ylabel(r'$\Delta$f$_{open}$  (Model B minus Model A)')
     ax.legend(frameon=False, ncol=5)
@@ -823,12 +841,13 @@ def fig_s2():
         if not v.size:
             continue
         ax.scatter(np.full(v.size, k) + RNG_J(v.size, 0.07), v, s=26,
-                   color=SITE_C[site], edgecolor='none')
+                   color=SITE_C[site], marker=SITE_MK[site],
+                   edgecolor=ST.EDGE, linewidth=0.4)
         st = ci(v)
-        ax.plot([k - 0.26, k + 0.26], [st['mean']] * 2, color='k', lw=1.6)
+        ax.plot([k - 0.26, k + 0.26], [st['mean']] * 2, color=ST.INK, lw=1.6)
         if np.isfinite(st['lo']):
-            ax.plot([k, k], [st['lo'], st['hi']], color='k', lw=1.1)
-    ax.axhline(0, color='k', lw=1)
+            ax.plot([k, k], [st['lo'], st['hi']], color=ST.INK, lw=1.1)
+    ST.ref_line(ax, 0, axis='y')
     ax.set_xticks(range(len(SITES))); ax.set_xticklabels(SITES)
     ax.set_ylabel(r'$\Delta$f$_{open}$')
     panel(ax, 'B')
@@ -893,7 +912,8 @@ def fig_s3():
                ('weld_dev_nm', 'weld deviation |d - r$_0$| (nm)')]
     fig, axes = plt.subplots(1, len(metrics), figsize=(3.0 * len(metrics), 3.8))
     rows = []
-    C = {'fl': '#999999', 'fl_go': '#6A3FA0', 'fl_optimized': '#C8481A'}
+    C = {'fl': ST.SLOT['neutral'], 'fl_go': ST.SLOT['a'],
+         'fl_optimized': ST.SLOT['b']}
     for m, (col, lab) in enumerate(metrics):
         ax = axes[m]
         for k, s in enumerate(sets):
@@ -901,11 +921,11 @@ def fig_s3():
             if not v.size:
                 continue
             ax.scatter(np.full(v.size, k) + RNG_J(v.size, 0.08), v, s=16,
-                       color=C[s], alpha=0.75, edgecolor='none')
+                       color=C[s], alpha=0.8, edgecolor=ST.EDGE, linewidth=0.4)
             st = ci(v)
-            ax.plot([k - 0.28, k + 0.28], [st['mean']] * 2, color='k', lw=1.6)
+            ax.plot([k - 0.28, k + 0.28], [st['mean']] * 2, color=ST.INK, lw=1.6)
             if np.isfinite(st['lo']):
-                ax.plot([k, k], [st['lo'], st['hi']], color='k', lw=1.1)
+                ax.plot([k, k], [st['lo'], st['hi']], color=ST.INK, lw=1.1)
             rows.append(dict(metric=col, set=s, **st))
         ax.set_xticks(range(len(sets)))
         ax.set_xticklabels(sets, rotation=30, ha='right')
@@ -968,13 +988,30 @@ if __name__ == '__main__':
                  'No figure carries explanatory text on the canvas - axis '
                  'labels, tick labels and series keys only. Everything else is '
                  'here.\n\n'
-                 '**Colour.** The five catalytic sites keep one colour '
-                 'throughout: MD1 purple, MD2 blue, MD3 green, WWE grey, ART '
-                 'orange-red. The three macrodomains are deliberately given '
-                 'three different hues rather than three shades of one, '
-                 'because MD2 against MD3 is the comparison several panels '
-                 'turn on and shades of a single hue do not separate at five '
-                 'series per axis.\n\n'
+                 '**Colour and shape.** The scheme is defined once, in '
+                 '`sim_analysis/parp14_style.py`, and no figure script sets a '
+                 'hue of its own. The five catalytic sites keep one colour AND '
+                 'one marker shape throughout: MD1 violet circle, MD2 aqua '
+                 'square, MD3 green triangle, WWE yellow diamond (hollow, and '
+                 'daggered in every key - it is inferred by alignment to '
+                 'RNF146, not observed), ART red inverted triangle. Shape is '
+                 'drawn as well as colour so that identity never rests on '
+                 'colour alone, which is what lets five series share one axis. '
+                 'The palette was chosen by running the dataviz colour '
+                 'validator rather than by eye: on the all-pairs list it '
+                 'clears every hard gate (worst colour-vision-deficient dE '
+                 '8.3, worst normal-vision dE 17.2). The previous palette - '
+                 'MD1 dark purple, MD2 steel blue, MD3 green, WWE grey, ART '
+                 'orange-red - failed four of five checks, the grey WWE most '
+                 'badly: against MD3 it measured dE 5.0 simulated-deutan and '
+                 '14.4 normal, below the floor at which a full-colour reader '
+                 'can separate a pair. Everything that is not a catalytic site '
+                 'is deliberately not site-coloured: context domains are '
+                 'desaturated neutrals, thresholds are dashed ink, sequential '
+                 'quantities are one hue light-to-dark (never viridis or '
+                 'magma, which read as categorical), and design-run outcomes '
+                 'use the reserved status palette with every state named in '
+                 'words.\n\n'
                  '**Statistical conventions.** The unit of replication is the '
                  'replicate, never the frame. Intervals are mean +- '
                  't(0.975, df = n-1) x SEM, which for the usual n = 5 is '

@@ -73,9 +73,21 @@ def perm(a, b, n_mc=MC_DRAWS):
 
 
 def perm_floor(na, nb):
-    """Smallest two-sided p an exact permutation test on these n's can return."""
+    """Smallest two-sided p an exact permutation test on these n's can return.
+
+    The enumeration assigns na of the n = na + nb values to group A, so the
+    observed split is always one of the C(n, na) assignments. Its mirror -- the
+    one that swaps the two groups -- is in the enumeration ONLY when na == nb;
+    for unequal groups the mirror has a different group size and is never
+    enumerated. So the floor is 2/C(n, na) for equal groups and 1/C(n, na)
+    otherwise. Using 2/C(n, na) throughout overstates the floor for unequal
+    designs and makes a legitimate p look impossible (10 vs 2 returns 1/66 =
+    0.0152 against a claimed floor of 0.0303).
+    """
     ns = comb(na + nb, na)
-    return 2.0 / ns if ns <= MC_LIMIT else 1.0 / (MC_DRAWS + 1)
+    if ns > MC_LIMIT:
+        return 1.0 / (MC_DRAWS + 1)
+    return (2.0 if na == nb else 1.0) / ns
 
 
 def paired_perm(d, n_mc=MC_DRAWS):
