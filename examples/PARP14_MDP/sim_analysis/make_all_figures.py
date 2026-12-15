@@ -95,64 +95,77 @@ def load_fopen():
 # ============================================================ Q1  restraints
 def fig_q1():
     df = pd.read_csv(os.path.join(F4, 'restraint_audit.csv'))
-    df = df[df['pairs'] > 0].copy()
-    df['k'] = pd.to_numeric(df['k'], errors='coerce')
-    df = df.sort_values('pairs')
-    fig, axes = plt.subplots(1, 2, figsize=(9.5, 4.2),
-                             gridspec_kw={'width_ratios': [2, 1]})
+    df['k_max'] = pd.to_numeric(df['k_max'], errors='coerce')
+    has = df[df['file_pairs'] > 0].sort_values(['k_max', 'set'])
+    none = df[df['file_pairs'] == 0]
+
+    fig, axes = plt.subplots(1, 2, figsize=(11.2, 4.8),
+                             gridspec_kw={'width_ratios': [1.25, 1],
+                                          'wspace': 0.55})
+
+    # A - which sets carry explicit pair restraints, and how many.
     ax = axes[0]
-    cols = [ST.RESTRAINT['go'] if t != 'harmonic' else ST.RESTRAINT['harmonic']
-            for t in df['type']]
-    ax.barh(df['set'], df['pairs'], color=cols)
-    ax.set_xlabel('restrained pairs in the set')
-    ax.set_ylabel('')
-    ax.legend(handles=[Line2D([], [], color=ST.RESTRAINT['harmonic'], lw=6),
-                       Line2D([], [], color=ST.RESTRAINT['go'], lw=6)],
-              labels=['harmonic', 'Go'], frameon=False, loc='lower right')
+    kvals = sorted(has['k_max'].dropna().unique())
+    kcol = {kv: (ST.SLOT['a'] if i == 0 else ST.SLOT['b'])
+            for i, kv in enumerate(kvals)}
+    ax.barh(has['set'], has['file_pairs'],
+            color=[kcol.get(k, ST.SLOT['neutral']) for k in has['k_max']],
+            height=0.68)
+    ax.barh(none['set'], [0.6] * len(none), color=ST.SLOT['neutral'],
+            height=0.68)
+    ax.set_xlabel('explicit pair restraints in the set')
+    ax.set_xlim(0, 165)
+    handles = [Line2D([], [], color=kcol[kv], lw=6,
+                      label=f'k = {kv:g} kJ mol$^{{-1}}$ nm$^{{-2}}$')
+               for kv in kvals]
+    handles.append(Line2D([], [], color=ST.SLOT['neutral'], lw=6,
+                          label='none (folded-domain boxes only)'))
+    ax.legend(handles=handles, frameon=False, loc='upper right', fontsize=7.5,
+              borderaxespad=0.8)
+    ax.tick_params(axis='y', labelsize=6.5)
     panel(ax, 'A')
+
+    # B - the force constant itself, which is the whole point of the panel.
     ax = axes[1]
-    # Many rows carry no force constant at all (the audit records k only where
-    # the set's restraint file states one), so a log axis would raise on an
-    # all-NaN column. Fall back to the restraint-class composition instead of
-    # drawing an empty panel.
-    kk = df[np.isfinite(df['k']) & (df['k'] > 0)]
-    if len(kk):
-        ax.scatter(kk['k'], kk['pairs'], c=ST.INK, s=22)
-        ax.set_xscale('log'); ax.set_yscale('log')
-        ax.set_xlabel('force constant k  (kJ mol$^{-1}$ nm$^{-2}$)')
-        ax.set_ylabel('restrained pairs')
-    else:
-        comp = df.groupby('type')['pairs'].sum().sort_values()
-        ax.barh(comp.index, comp.values,
-                color=[ST.RESTRAINT['harmonic'] if t == 'harmonic'
-                       else ST.RESTRAINT['go'] for t in comp.index])
-        ax.set_xlabel('restrained pairs, summed over sets')
+    ax.barh(has['set'], has['k_max'],
+            color=[kcol.get(k, ST.SLOT['neutral']) for k in has['k_max']],
+            height=0.68)
+    ax.set_xscale('log')
+    ax.set_xlabel('force constant k  (kJ mol$^{-1}$ nm$^{-2}$)')
+    ax.tick_params(axis='y', labelsize=6.5)
     panel(ax, 'B')
+
     save(fig, 'F_Q1_restraint_inventory')
     df.to_csv(os.path.join(STATS, 'F_Q1_restraint_inventory.csv'), index=False)
-    ks = sorted({v for v in df['k'] if np.isfinite(v) and v > 0})
+
+    npairs = sorted(has['file_pairs'].unique())
+    ratio = max(kvals) / min(kvals) if len(kvals) > 1 else 1.0
     legend('F_Q1_restraint_inventory',
            'Q1 - what is actually restrained in each simulation set',
-           'A: number of distance restraints active in each set, coloured by '
-           'restraint class (harmonic folded-domain boxes vs Go-model contact '
-           'pairs). B: the same counts against force constant, both axes log. '
-           + (f'Force constants in use span {min(ks):g} to {max(ks):g} '
-              f'kJ/mol/nm2, a {max(ks)/min(ks):.0f}-fold range across sets, so '
-              'restrained quantities are NOT comparable between sets without '
-              'saying which k was used. ' if len(ks) > 1 else
-              'The audit table records a force constant for only some sets, so '
-              'panel B shows the restraint-class composition instead; the '
-              'constants themselves are k = 700 for folded-domain boxes and '
-              'k = 15 or 350 for the Go-model weld depending on the set, a '
-              '23-fold spread that makes restrained quantities incomparable '
-              'between sets without saying which k was used. ') +
-           'This panel is an inventory of model inputs, not a result: '
-           'any contact that appears at ~100% inside a restrained pair appears '
-           'because it was restrained to. Source: restraint_audit.csv. '
-           'NOTE: the trim-depth-vs-experiment comparison that originally '
-           'answered Q1 was written to summary_plots/simulation_summary.csv, '
-           'which is no longer in the tree; this panel reports the restraint '
-           'scheme that was adopted, not the comparison that chose it.')
+           f'A: number of explicit distance restraints read from each set\'s '
+           f'own restraint file. {len(has)} of {len(df)} sets carry them; the '
+           f'other {len(none)} carry none and are drawn as a stub. Every one '
+           f'of the {len(has)} carries exactly '
+           + (f'{npairs[0]} pairs' if len(npairs) == 1
+              else f'{min(npairs)}-{max(npairs)} pairs') +
+           ' - the same KH7a-KHb weld, written in each set\'s own local '
+           'residue numbering (738-777 to 1424-1454 in full-length numbering, '
+           '424-463 to 1110-1140 in kh1_art_full, 1-40 to 687-717 in core). '
+           'B: the force constant each set applies to those pairs, log axis. '
+           f'Statistical estimate: k spans {min(kvals):g} to {max(kvals):g} '
+           f'kJ/mol/nm2, a {ratio:.0f}-fold range, so a restrained quantity '
+           'is NOT comparable between sets without saying which k was used. '
+           'Folded-domain harmonic boxes (k = 700) are applied by CALVADOS '
+           'from each set\'s config rather than from these files, so they are '
+           'not counted here; every set has them. This panel is an inventory '
+           'of model inputs, not a result: any contact that appears at ~100% '
+           'inside a restrained pair appears there because it was restrained '
+           'to, and must never be reported as a discovered interface. '
+           'Provenance: rebuilt by build_restraint_audit.py directly from the '
+           'restraint files. The previous version of this table recorded '
+           'pairs = 0 and no force constant for all sets, so this figure drew '
+           'two empty panels while its caption asserted constants that were '
+           'not in the data.')
 
 
 # ========================================================= Q2  no states
