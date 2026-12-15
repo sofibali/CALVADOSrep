@@ -1,0 +1,37 @@
+# PARP14 project matplotlib style
+# Usage: plt.style.use("parp14.mplstyle")
+# Colors are NOT set here (see parp14_colors.py) — this controls fonts, line
+# weights, and figure chrome so every plot shares the same look.
+
+font.family:        sans-serif
+font.sans-serif:    Arial, Helvetica, DejaVu Sans
+font.size:          9
+
+axes.titlesize:     10
+axes.titleweight:   bold
+axes.labelsize:     9
+axes.labelweight:   normal
+axes.linewidth:     1.0
+axes.edgecolor:     0.0
+axes.spines.top:    False
+axes.spines.right:  False
+
+xtick.labelsize:    8
+ytick.labelsize:    8
+xtick.major.width:  1.0
+ytick.major.width:  1.0
+
+legend.fontsize:    8.5
+legend.frameon:     False
+
+lines.linewidth:    1.0   # all lines 1 pt or thinner; prefer 1 pt
+lines.markersize:   6
+patch.linewidth:    0.8
+grid.linewidth:     0.5
+
+figure.dpi:         150
+savefig.dpi:         300
+savefig.bbox:       tight
+savefig.format:     pdf
+
+image.cmap:         viridis

@@ -27,12 +27,22 @@ SITES = ['MD1', 'MD2', 'MD3', 'WWE', 'ART']
 import parp14_style as ST
 SITE_C = ST.SITE
 SITE_MK = ST.SITE_MK
-CTX_C = {'rrm1': ST.CTX['rrm'], 'rrm2': ST.CTX['rrm'], 'rrm3': ST.CTX['rrm'],
-         'kh1-kh6': ST.CTX['kh'], 'kh7a': ST.CTX['flank'],
-         'khb-kh8': ST.CTX['flank']}
-UNIT_C = dict(CTX_C)
-for u, s in R.UNIT_TO_SITE.items():
-    UNIT_C[u] = SITE_C[s]
+# Every domain, accessory ones included, wears its own colour from the
+# project design system - the RRMs a three-step gold ramp, the KH units a
+# three-step teal ramp, the five catalytic sites their role hues. Nothing
+# here is a locally invented grey.
+UNIT_C = {u: ST.domain_color(u) for u in R.DOMAIN_UNITS}
+CTX_C = {u: c for u, c in UNIT_C.items() if u not in R.UNIT_TO_SITE}
+
+
+def _label_ink(hexcolor):
+    """Black on a light fill, white on a dark one - by luminance, not by
+    whether the domain happens to be a catalytic site."""
+    r, g, b = (int(hexcolor[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+           for c in (r, g, b)]
+    L = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+    return ST.INK if L > 0.45 else 'white'
 
 ST.apply()
 plt.rcParams.update({'ytick.labelsize': 8})
@@ -86,10 +96,9 @@ for u, (lo, hi) in R.DOMAIN_UNITS.items():
                                 facecolor=UNIT_C.get(u, ST.CTX['kh']),
                                 edgecolor='white', linewidth=0.6))
     if hi - lo + 1 > 60:
-        lum = u in R.UNIT_TO_SITE          # sites are saturated, context is pale
         axA.text((lo + hi) / 2, 0.5, u.upper(), ha='center', va='center',
-                 fontsize=7.5, color='white' if lum else ST.INK,
-                 fontweight='bold')
+                 fontsize=7.5, fontweight='bold',
+                 color=_label_ink(UNIT_C.get(u, '#ffffff')))
 axA.set_xlim(0, 1810); axA.set_ylim(0, 1)
 axA.set_yticks([]); axA.set_xlabel('PARP14 residue (full-length numbering)')
 ST.panel_letter(fig, axA, 'A')
@@ -135,15 +144,16 @@ ST.panel_letter(fig, axB, 'B')
 axB.spines['left'].set_visible(False)
 axB.tick_params(axis='y', length=0)
 handles = ST.site_handles(SITES, dagger=True)
-handles += [Patch(facecolor=ST.CTX['rrm'], label='RRM'),
-            Patch(facecolor=ST.CTX['kh'], label='KH1-6'),
-            Patch(facecolor=ST.CTX['flank'], label='KH7a / KHb-KH8'),
+handles += [Patch(facecolor=ST.domain_color('rrm2'), label='RRM1-3'),
+            Patch(facecolor=ST.domain_color('kh1-kh6'), label='KH1-KH6'),
+            Patch(facecolor=ST.domain_color('kh7a'), label='KH7a'),
+            Patch(facecolor=ST.domain_color('khb-kh8'), label='KHb-KH8'),
             Patch(facecolor=ST.CTX['present'], edgecolor=ST.RULE,
                   label='linker, retained'),
             plt.Line2D([], [], marker='x', color=ST.INK, linestyle='none',
                        markeredgewidth=1.6, label='linker excised')]
 axB.legend(handles=handles, loc='lower left', bbox_to_anchor=(0.0, 1.005),
-           ncol=5, frameon=False, handlelength=1.3, columnspacing=1.2)
+           ncol=6, frameon=False, handlelength=1.3, columnspacing=1.2)
 
 # ---- Panel C: the two populations -------------------------------------------
 axC = fig.add_subplot(gs[2])

@@ -415,37 +415,78 @@ def fig_q4():
 # ========================================== Q5  inter-domain contacts
 def fig_q5():
     m = pd.read_csv(os.path.join(F4, 'f4a_domain_contact_map.csv'))
-    doms = sorted(set(m['domain_i']) | set(m['domain_j']))
-    M = np.full((len(doms), len(doms)), np.nan)
+    # N->C, from the design system's locked DOMAIN_ORDER. Alphabetical order
+    # would put KHb-KH8 next to the other KH units and hide the fact that the
+    # KH module is split by the macrodomains (KHb-KH8 is 1389-1533, after MD3
+    # ends at 1388).
+    doms = ST.order_domains(set(m['domain_i']) | set(m['domain_j']))
     ix = {d: i for i, d in enumerate(doms)}
+
+    # The tether rule. Two domains with no other domain between them are held
+    # together by their connecting linker whatever the fold does, so their
+    # contact is not evidence about architecture: it is masked in the map and
+    # excluded from the statistic. This supersedes the old 'sequence gap <= 5
+    # residues' cut, which called MD2-MD3 distal because their linker is 13
+    # residues even though nothing lies between them.
+    m['tethered'] = [ST.tethered(a, b) for a, b in
+                     zip(m['domain_i'], m['domain_j'])]
+
+    M = np.full((len(doms), len(doms)), np.nan)
     for _, r in m.iterrows():
+        if r['tethered']:
+            continue
         i, j = ix[r['domain_i']], ix[r['domain_j']]
         M[i, j] = M[j, i] = r['frac_frames_in_contact']
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4.6),
-                             gridspec_kw={'width_ratios': [1.15, 1]})
+
+    fig, axes = plt.subplots(1, 2, figsize=(11.6, 5.0),
+                             gridspec_kw={'width_ratios': [1.15, 1],
+                                          'wspace': 0.42})
     ax = axes[0]
-    im = ax.imshow(M, cmap=ST.seq_cmap(), vmin=0, vmax=1)
-    ax.set_xticks(range(len(doms))); ax.set_xticklabels(doms, rotation=70, ha='right')
-    ax.set_yticks(range(len(doms))); ax.set_yticklabels(doms)
+    cmap = ST.seq_cmap()
+    cmap.set_bad(ST.CTX['masked'])
+    im = ax.imshow(np.ma.masked_invalid(M), cmap=cmap, vmin=0, vmax=1)
+    ax.set_xticks(range(len(doms)))
+    ax.set_xticklabels(doms, rotation=70, ha='right')
+    ax.set_yticks(range(len(doms)))
+    ax.set_yticklabels(doms)
+    # Tick labels wear the domain's own colour, so the map is keyed to the
+    # project scheme without a separate legend.
+    for t, d in zip(ax.get_xticklabels(), doms):
+        t.set_color(ST.domain_color(d))
+    for t, d in zip(ax.get_yticklabels(), doms):
+        t.set_color(ST.domain_color(d))
     cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
-    cb.set_label('fraction of frames in contact', labelpad=10)
+    cb.set_label('contact fraction', labelpad=8)
+    ax.set_title('')
+    # The masked cells need naming on the figure, not only in the legend file.
+    ax.plot([], [], marker='s', linestyle='none', markersize=7,
+            markerfacecolor=ST.CTX['masked'], markeredgecolor=ST.RULE,
+            label='not evaluated:\nself, or backbone-tethered')
+    fig.legend(handles=ax.get_legend_handles_labels()[0],
+               labels=ax.get_legend_handles_labels()[1],
+               loc='lower left', bbox_to_anchor=(0.405, 0.015), frameon=False,
+               handletextpad=0.6, fontsize=7.5)
     panel(ax, 'A')
 
     ax = axes[1]
-    adj = m[m['seq_gap_residues'] <= 5]['frac_frames_in_contact'].values
-    dis = m[m['seq_gap_residues'] > 5]['frac_frames_in_contact'].values
-    for k, (v, c) in enumerate([(adj, ST.GROUP['adjacent']),
-                                (dis, ST.GROUP['distal'])]):
+    adj = m[m['tethered']]['frac_frames_in_contact'].values
+    dis = m[~m['tethered']]['frac_frames_in_contact'].values
+    groups = [('backbone-tethered\n(consecutive domains)', adj,
+               ST.GROUP['tethered']),
+              ('distal\n($\\geq$1 domain between)', dis, ST.GROUP['distal'])]
+    for k, (lab, v, c) in enumerate(groups):
         ax.scatter(np.full(v.size, k) + RNG_J(v.size, 0.09), v, s=18, color=c,
-                   alpha=0.8, edgecolor='none')
+                   alpha=0.85, edgecolor='none', label=f'{lab}  (n = {v.size})')
         st = ci(v)
         ax.plot([k - 0.25, k + 0.25], [st['mean']] * 2, color=ST.INK, lw=1.6)
         if np.isfinite(st['lo']):
             ax.plot([k, k], [st['lo'], st['hi']], color=ST.INK, lw=1.1)
     ax.set_xticks([0, 1])
-    ax.set_xticklabels(['sequence-adjacent\n(gap $\\leq$ 5 res)',
-                        'distal\n(gap > 5 res)'])
+    ax.set_xticklabels([g[0] for g in groups])
     ax.set_ylabel('fraction of frames in contact')
+    ax.set_ylim(-0.05, 1.28)
+    ax.legend(loc='upper right', frameon=False, fontsize=7.5,
+              handletextpad=0.3, labelspacing=0.7, scatterpoints=1)
     panel(ax, 'B')
     save(fig, 'F_Q5_interdomain_contacts')
     m.to_csv(os.path.join(STATS, 'F_Q5_contact_map.csv'), index=False)
@@ -455,14 +496,13 @@ def fig_q5():
     ratio = sa['mean'] / sd_['mean'] if sd_['mean'] else np.nan
     legend('F_Q5_interdomain_contacts',
            'Q5 - the domains largely do not touch each other',
-           'A: fraction of frames in which each domain pair is in contact. '
+           'A: fraction of frames in which each domain pair is in contact, with the domains in N-to-C order - note that KHb-KH8 (1389-1533) falls AFTER MD3 (1207-1388), so the KH module is split by the macrodomains. Tick labels carry each domain\'s colour from the project scheme. Grey cells are not evaluated: a domain against itself, or a backbone-tethered pair. '
            'Contact is defined bead-level, 10 A between residue centres, with '
            'sequence separation > 20 excluded - NOT centre-of-mass proximity, '
            'which returns an empty matrix here because MD1-MD2 COM separation '
            'is 5.8 nm while the domains themselves are only 3-4 nm across. '
-           'B: the same values split by how close the two domains are in '
-           'sequence; black bars are the mean with its 95% t interval. '
-           f'Statistical estimate: sequence-adjacent pairs {sa["mean"]:.3f} '
+           'B: the same values split by whether the backbone forces the two domains together; black bars are the mean with its 95% t interval. A pair is backbone-tethered when no other domain lies between the two in sequence, so the connecting linker holds their surfaces together whatever the tertiary architecture does - that contact is not evidence about architecture and is excluded from the distal group and masked in A. This rule replaces an earlier sequence-gap threshold (gap <= 5 residues), which classified MD2-MD3 as distal because their linker is 13 residues long even though no domain lies between them, and so counted a covalently enforced contact as a long-range one. '
+           f'Statistical estimate: backbone-tethered pairs {sa["mean"]:.3f} '
            f'(95% CI {sa["lo"]:.3f} to {sa["hi"]:.3f}, n = {sa["n"]}) vs distal '
            f'pairs {sd_["mean"]:.3f} ({sd_["lo"]:.3f} to {sd_["hi"]:.3f}, '
            f'n = {sd_["n"]}); difference {diff:+.3f}, permutation p '
@@ -546,7 +586,7 @@ def fig_q6():
 def fig_q7():
     d = pd.read_csv(os.path.join(BASE, 'data/face_summary.csv'))
     faces = ['active', 'rim', 'back']
-    doms = sorted(d['domain'].unique())
+    doms = ST.order_domains(d['domain'].unique())
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.4),
                              gridspec_kw={'width_ratios': [1.5, 1]})
     ax = axes[0]

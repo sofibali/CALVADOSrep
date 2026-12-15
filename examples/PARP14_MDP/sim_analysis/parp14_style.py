@@ -1,112 +1,198 @@
-"""PARP14 figure design scheme - the single source of truth for colour and style.
+"""Figure scheme for the PARP14 CG-MD campaign.
 
-Every figure in this campaign imports from here. Nothing below is a matter of
-taste: the categorical palette was chosen by running the colour validator rather
-than by eye, and the output is recorded in VALIDATION at the bottom of this
-docstring.
+This module defines NO colours. Every hue comes from ``parp14_colors.py``,
+which is the project design system ("PARP14 Figures") and is the single
+source of truth across the figures, the E. coli expression viewer and the
+tiling-library viewer. If a colour is not in that module it does not belong
+in a figure. What lives here is the figure mechanics the design system does
+not cover: how a domain is ordered on an axis, which marker shape carries it
+as a second channel, and when a domain pair is excluded from a contact
+statistic.
 
-THE RULES
-  1. Colour carries identity only for the five catalytic sites. Everything else
-     - context domains, thresholds, reference lines, "kept vs dropped" splits -
-     is neutral or uses a hue no site owns.
-  2. The five site hues are fixed and never cycled or reordered. A sixth series
-     does not get a new hue; it folds into a neutral or gets its own panel.
-  3. Sites also carry a MARKER SHAPE (SITE_MK). In any panel where sites appear
-     as points, shape is drawn as well as colour, so identity never rests on
-     colour alone. This is what lets five series share one axis.
-  4. Sequential data is ONE hue, light to dark (SEQ). Never a rainbow, never
-     viridis/magma - those are multi-hue and read as categorical.
-  5. Signed data is the diverging pair (DIV) with a NEUTRAL GREY midpoint.
-  6. Thresholds and reference lines are ink, dashed. A threshold is not a series
-     and must not wear a series colour.
-  7. Text - labels, values, keys - wears ink, never the series colour.
-  8. Status colours (PASS/FAIL) are reserved and always ship with a word, never
-     colour alone. Note ART red and status-critical measure dE 3.8 apart, so a
-     status colour is never drawn in a panel that also draws ART.
-
-VALIDATION (dataviz validate_palette.js, light surface #ffffff, 2026-12-14)
-  Palette: #6a4ce2,#00b894,#008a17,#f2a600,#ec4647  (MD1, MD2, MD3, WWE, ART)
-    [PASS] Lightness band      all 5 inside L 0.43-0.78
-    [PASS] Chroma floor        all 5 >= 0.1
-    [PASS] CVD separation      worst all-pairs ART<->MD3 dE 8.3 (protan), 8.8 tritan
-    [PASS] Normal-vision floor worst all-pairs MD3<->MD2 dE 17.2
-    [WARN] Contrast vs surface MD2 2.54, WWE 2.05 below 3:1
-  The WARN is answered by the relief rule: every panel using those two ships
-  direct labels or its companion stats CSV as the table view, and filled marks
-  carry a thin ink edge so they hold their shape against white.
-
-  The previous palette (#5B2C83 MD1, #2E86AB MD2, #26A96C MD3, #8A8A8A WWE,
-  #C8481A ART) FAILED four of the five checks: MD1 outside the lightness band,
-  MD2 and WWE below the chroma floor, and WWE<->MD3 at dE 5.0 deutan / 14.4
-  normal - below the floor at which full-colour readers can separate a pair.
-  Grey for WWE is the specific thing that failed; WWE's status as an inferred
-  site is now carried by a footnote and an open marker, not by desaturation.
+Earlier revisions of this file carried an invented five-hue palette. It was
+wrong - it recoloured MD1-MD3 away from the project scheme - and it is gone.
 """
-from __future__ import annotations
 
-# ----------------------------------------------------------------- site identity
+import parp14_colors as PC
+
+# --------------------------------------------------------------------------
+# Domains: identity, order, names
+# --------------------------------------------------------------------------
+# The design system's locked N->C order. Note where KH_b falls: the KH module
+# is SPLIT by the macrodomains (KH_b is residues 1389-1533, after MD3 ends at
+# 1388). Any axis that sorts domain labels alphabetically destroys this and
+# must not be used.
+DOMAIN = dict(PC.DOMAIN)
+DOMAIN_ORDER = list(PC.DOMAIN_ORDER)
+
+# The analysis tree (sim_registry.DOMAIN_UNITS) names its units differently
+# from the design system. This is the only place the two vocabularies meet.
+# KH note: the registry's 'kh1-kh6' unit spans KH1-KH6 while the design
+# system's cloning groups split at KH4/KH5, so the mapping below is by
+# position, not by an exact residue match - kh1-kh6 takes the darkest teal
+# step, kh7a the mid step, khb-kh8 the lightest. The three-step ramp and the
+# N->C reading are preserved; the group boundaries are not.
+UNIT_TO_DOMAIN = {
+    'rrm1': 'RRM1', 'rrm2': 'RRM2', 'rrm3': 'RRM3',
+    'kh1-kh6': 'KH_N', 'kh7a': 'KH_Ca', 'khb-kh8': 'KH_b',
+    'md1': 'MD1', 'md2': 'MD2', 'md3': 'MD3',
+    'wwe': 'WWE', 'art': 'ART',
+}
+# Labels as they appear in the committed analysis CSVs, to the same names.
+LABEL_TO_DOMAIN = {k.upper(): v for k, v in UNIT_TO_DOMAIN.items()}
+LABEL_TO_DOMAIN.update({
+    'KH1-KH6': 'KH_N', 'KHb-KH8': 'KH_b', 'KH7a': 'KH_Ca',
+    'MD1': 'MD1', 'MD2': 'MD2', 'MD3': 'MD3', 'WWE': 'WWE', 'ART': 'ART',
+    'RRM1': 'RRM1', 'RRM2': 'RRM2', 'RRM3': 'RRM3',
+})
+
+#: The five catalytic sites, N->C. MD1 erases, MD2/MD3/WWE read, ART writes -
+#: which is what the design system's hues say, so the colour already carries
+#: the role and the caption does not have to.
 SITE_ORDER = ['MD1', 'MD2', 'MD3', 'WWE', 'ART']
-SITE = {'MD1': '#6a4ce2',   # violet
-        'MD2': '#00b894',   # aqua
-        'MD3': '#008a17',   # green
-        'WWE': '#f2a600',   # yellow
-        'ART': '#ec4647'}   # red
+SITE = {s: DOMAIN[s] for s in SITE_ORDER}
+
+#: Shape is the second channel. The design system notes MD1->MD2 is the one
+#: domain pair legal only with a label (CVD dE 6.3); a distinct marker per
+#: site satisfies that everywhere, in every panel, without exception.
 SITE_MK = {'MD1': 'o', 'MD2': 's', 'MD3': '^', 'WWE': 'D', 'ART': 'v'}
-# WWE is assigned by alignment to RNF146 (3V3L), not observed. Every key that
-# lists it carries a dagger and every legend says so in words. It is NOT drawn
-# hollow: a bar cannot be hollow, so that treatment could never have been
-# applied in every panel, and a mark that changes between panels is worse than
-# one that never changes.
-SITE_HOLLOW = set()
-SITE_NOTE = {'WWE': 'inferred by alignment to RNF146 (3V3L)'}
 
-# --------------------------------------------------------------- context domains
-# Not series: these are the parts of the chain that frame the sites. Deliberately
-# desaturated so the figure/ground split is visible at a glance.
-CTX = {'rrm': '#dcd8d2', 'kh': '#c3bfb8', 'flank': '#a7a39c',
-       'present': '#ece9e4', 'absent': '#ffffff'}
+#: WWE is assigned by alignment to RNF146 (PDB 3V3L), not observed. Every key
+#: that lists it carries a dagger and every legend says so in words.
+SITE_NOTE = {'WWE': 'assigned by alignment to RNF146 (PDB 3V3L), not observed'}
 
-# ------------------------------------------------------------------------- inks
-INK = '#191919'          # primary text, reference lines
-INK_2 = '#666666'        # secondary text, tick labels
-RULE = '#cccccc'         # axis spines
-GRID = '#e8e8e8'
-SURFACE = '#ffffff'
-EDGE = '#19191940'       # thin edge on filled marks (the contrast relief)
 
-# ------------------------------------------------- non-site categorical slots
-# Hues no catalytic site owns, for panels where sites are absent.
-SLOT = {'a': '#257de0',   # blue
-        'b': '#f47230',   # orange
-        'c': '#6a4ce2',   # violet (sites absent on these panels)
-        'neutral': '#9e9e9e'}
-# Named uses, so the same idea is the same colour in every figure.
-KEPT, DROPPED = SLOT['a'], SLOT['neutral']          # survives a filter / does not
+def site_label(site, dagger=True):
+    return site + ('†' if dagger and site in SITE_NOTE else '')
+
+
+def canonical(name):
+    """A label from anywhere in the tree -> its design-system domain name.
+
+    The analysis tree spells its units lowercase ('kh1-kh6'), the committed
+    CSVs spell them mixed ('KHb-KH8'), and the design system uses its own
+    names ('KH_b'). Everything is matched case-insensitively here so no
+    caller has to know which spelling it holds.
+    """
+    if name in DOMAIN:
+        return name
+    for key in (name, str(name).lower(), str(name).upper()):
+        if key in UNIT_TO_DOMAIN:
+            return UNIT_TO_DOMAIN[key]
+        if key in LABEL_TO_DOMAIN:
+            return LABEL_TO_DOMAIN[key]
+    low = str(name).lower()
+    for k, v in UNIT_TO_DOMAIN.items():
+        if k.lower() == low:
+            return v
+    for k, v in LABEL_TO_DOMAIN.items():
+        if k.lower() == low:
+            return v
+    return name
+
+
+def order_domains(names):
+    """Sort domain labels N->C. Use this instead of sorted() on any axis."""
+    rank = {d: i for i, d in enumerate(DOMAIN_ORDER)}
+    return sorted(names, key=lambda n: (rank.get(canonical(n), len(rank)),
+                                        str(n)))
+
+
+def domain_color(name, default=None):
+    return DOMAIN.get(canonical(name), default or INK_2)
+
+
+# --------------------------------------------------------------------------
+# The tether rule
+# --------------------------------------------------------------------------
+def tethered(name_i, name_j, order=None):
+    """True when the backbone, not the fold, puts two domains in contact.
+
+    Two domains with no other domain between them in the N->C order are
+    joined by a linker and their surfaces are held together whatever the
+    tertiary architecture does. A contact between them is therefore not
+    evidence about architecture, and it is excluded from the contact
+    statistic and masked in the contact map.
+
+    This replaces an earlier residue-gap threshold (gap <= 5), which was
+    wrong in both directions: it is an arbitrary cut, and it misclassified
+    MD2-MD3 as distal because their linker is 13 residues (MD2 ends 1193,
+    MD3 starts 1207) even though no domain lies between them.
+    """
+    seq = list(order or DOMAIN_ORDER)
+    rank = {d: i for i, d in enumerate(seq)}
+    a = rank.get(canonical(name_i))
+    b = rank.get(canonical(name_j))
+    if a is None or b is None:
+        return False
+    return abs(a - b) == 1
+
+
+TETHER_RULE = ('domains with no other domain between them in the N->C order; '
+               'their contact is enforced by the connecting linker')
+
+# --------------------------------------------------------------------------
+# Non-domain encodings
+# --------------------------------------------------------------------------
+# Two-group contrasts that are NOT domains (restraint type, kept vs dropped,
+# tethered vs distal) take the two poles of the project diverging ramp plus
+# the neutral linker gray. Never use these in a panel that also colours
+# domains: the cool pole sits near MD1 blue.
+SLOT = {'a': '#2A78D6', 'b': '#EC835A', 'neutral': PC.NEUTRAL['linker']}
+KEPT, DROPPED = SLOT['a'], SLOT['neutral']
 INFORMATIVE, UNINFORMATIVE = SLOT['a'], SLOT['neutral']
 RESTRAINT = {'harmonic': SLOT['a'], 'go': SLOT['b']}
-GROUP = {'adjacent': SLOT['a'], 'distal': SLOT['neutral']}
+GROUP = {'adjacent': SLOT['neutral'], 'distal': SLOT['a'],
+         'tethered': SLOT['neutral']}
 
-# -------------------------------------------------------------- sequential ramp
-# One hue, light to dark. Use SEQ_CMAP for heatmaps.
-SEQ = ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e']
-DIV = {'low': '#257de0', 'mid': '#efefef', 'high': '#ec4647'}
+# Context bands behind a construct map: present/absent and the non-catalytic
+# accessory domains, drawn recessively so the sites read on top of them.
+CTX = {'rrm': '#E6E2D8', 'kh': '#DCDCD4', 'flank': PC.NEUTRAL['linker'],
+       'linker': PC.NEUTRAL['linker'], 'present': '#ECE9E4',
+       'absent': '#FFFFFF', 'masked': '#F2F0EC'}
 
-# ------------------------------------------------------------------- status
-STATUS = {'pass': '#0aac23', 'warn': '#fbb315', 'fail': '#dc3c3d'}
+INK = PC.INK['primary']
+INK_2 = PC.INK['secondary']
+INK_3 = PC.INK['muted']
+RULE = PC.INK['baseline']
+GRID = PC.INK['gridline']
+SURFACE = '#FFFFFF'
+EDGE = '#00000040'
+ACTIVE_SITE = PC.NEUTRAL['active_site']
 
+SEQ = list(PC._SEQUENTIAL_STOPS)
+DIV = {'low': PC._DIVERGING_STOPS[0], 'mid': PC.DIVERGING_MIDPOINT_LIGHT,
+       'high': PC._DIVERGING_STOPS[-1]}
+STATUS = dict(PC.STATUS)
+STATUS.setdefault('pass', PC.STATUS['good'])
+STATUS.setdefault('warn', PC.STATUS['warning'])
+STATUS.setdefault('fail', PC.STATUS['critical'])
+
+# --------------------------------------------------------------------------
+# Figure chrome
+# --------------------------------------------------------------------------
+# Mirrors parp14.mplstyle from the design system (fonts, 1 pt lines, spines,
+# export defaults), with the colour-bearing entries bound to INK above and
+# titles switched off: these figures carry their text in the legend file, so
+# a stray title is drawn at size 0.
 RC = {
-    'figure.facecolor': SURFACE, 'axes.facecolor': SURFACE,
-    'savefig.facecolor': SURFACE, 'savefig.bbox': 'tight',
-    'font.size': 9, 'axes.labelsize': 9.5, 'axes.labelcolor': INK,
-    'xtick.labelsize': 8.5, 'ytick.labelsize': 8.5,
+    'font.family': 'sans-serif',
+    'font.sans-serif': ['Arial', 'Helvetica', 'DejaVu Sans'],
+    'font.size': 9,
+    'axes.labelsize': 9, 'axes.labelcolor': INK,
+    'axes.linewidth': 1.0, 'axes.edgecolor': INK,
+    'axes.spines.top': False, 'axes.spines.right': False,
+    'axes.facecolor': SURFACE, 'axes.titlesize': 0,
+    'xtick.labelsize': 8, 'ytick.labelsize': 8,
+    'xtick.major.width': 1.0, 'ytick.major.width': 1.0,
     'xtick.color': INK_2, 'ytick.color': INK_2,
     'text.color': INK,
-    'legend.fontsize': 8, 'legend.frameon': False,
-    'axes.edgecolor': RULE, 'axes.linewidth': 0.8,
-    'axes.spines.top': False, 'axes.spines.right': False,
-    'grid.color': GRID, 'grid.linewidth': 0.6,
-    'lines.linewidth': 1.6, 'lines.markersize': 5,
-    'axes.titlesize': 0,   # titles are off by policy; a stray one is invisible
+    'legend.fontsize': 8.5, 'legend.frameon': False,
+    'grid.color': GRID, 'grid.linewidth': 0.5,
+    'lines.linewidth': 1.0, 'lines.markersize': 6,
+    'patch.linewidth': 0.8,
+    'figure.facecolor': SURFACE, 'figure.dpi': 150,
+    'savefig.facecolor': SURFACE, 'savefig.dpi': 300, 'savefig.bbox': 'tight',
 }
 
 
@@ -127,34 +213,32 @@ def seq_cmap(n=256):
 def div_cmap(n=256):
     from matplotlib.colors import LinearSegmentedColormap
     return LinearSegmentedColormap.from_list(
-        'parp14_div', [DIV['low'], DIV['mid'], DIV['high']], N=n)
+        'parp14_div', list(PC._DIVERGING_STOPS), N=n)
 
 
-def site_kw(site, filled=True, size=5):
+def site_kw(site, filled=True, size=6):
     """Marker keywords for one site: colour AND shape, plus the relief edge."""
-    hollow = site in SITE_HOLLOW and filled
-    return dict(marker=SITE_MK[site], markersize=size,
-                color=SITE[site] if not hollow else SURFACE,
-                markerfacecolor=SURFACE if hollow else SITE[site],
-                markeredgecolor=SITE[site], markeredgewidth=1.1 if hollow else 0.6)
-
-
-def site_label(site, dagger=True):
-    """The site's name as it appears in a key."""
-    return site + ('\u2020' if dagger and site in SITE_NOTE else '')
+    return dict(marker=SITE_MK[site], markersize=size, color=SITE[site],
+                markerfacecolor=SITE[site], markeredgecolor=SITE[site],
+                markeredgewidth=0.6)
 
 
 def site_handles(sites=None, dagger=True):
     """Legend handles carrying colour and shape together."""
     from matplotlib.lines import Line2D
-    out = []
-    for s in (sites or SITE_ORDER):
-        lab = s + ('†' if dagger and s in SITE_NOTE else '')
-        out.append(Line2D([], [], linestyle='none', label=lab,
-                          marker=SITE_MK[s], markersize=6,
-                          markerfacecolor=SURFACE if s in SITE_HOLLOW else SITE[s],
-                          markeredgecolor=SITE[s], markeredgewidth=1.0))
-    return out
+    return [Line2D([], [], linestyle='none', label=site_label(s, dagger),
+                   marker=SITE_MK[s], markersize=6, markerfacecolor=SITE[s],
+                   markeredgecolor=SITE[s], markeredgewidth=1.0)
+            for s in (sites or SITE_ORDER)]
+
+
+def domain_handles(names, labels=None):
+    """Legend handles for arbitrary domains, drawn as filled patches."""
+    from matplotlib.patches import Patch
+    names = order_domains(names)
+    labs = labels or {}
+    return [Patch(facecolor=domain_color(n), edgecolor='none',
+                  label=labs.get(n, n)) for n in names]
 
 
 def panel_letter(fig, ax, letter, dx=0.0):

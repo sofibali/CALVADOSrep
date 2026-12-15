@@ -1,156 +1,111 @@
-# PARP14 figures — design system
+# Figure design system
 
-The single source of truth is [`sim_analysis/parp14_style.py`](../sim_analysis/parp14_style.py).
-Every figure script in this campaign imports it, and **no figure script may define
-a hue of its own**. If a colour is not in that module, it does not belong in a
-figure.
+The figures in this directory do not define colours. They consume the PARP14
+project design system, which is the same system the E. coli expression viewer
+and the tiling-library viewer use.
 
-```python
-import parp14_style as ST
-plt = ST.apply()                      # installs rcParams; call before drawing
-ax.scatter(x, y, color=ST.SITE['MD1'], marker=ST.SITE_MK['MD1'])
-ax.imshow(M, cmap=ST.seq_cmap())      # magnitude: one hue, light to dark
-ST.ref_line(ax, 3.0, axis='y', label='DSS/BS3 ceiling, 3.0 nm')
-ST.panel_letter(fig, ax, 'A')
-```
+## Where it lives
 
-## Catalytic sites — colour *and* shape
+| Copy | Role |
+|------|------|
+| Claude design system **"PARP14 Figures"** | the system itself: README, tokens, components, guidelines |
+| `sim_analysis/parp14_colors.py` | the tool-side module, vendored from that system's `assets/Tooling/` |
+| `sim_analysis/parp14.mplstyle` | fonts, 1 pt line weights, spines, export defaults |
+| `sim_analysis/domain_boundaries.csv` | residue boundaries for all 17 annotated domains |
+| `sim_analysis/parp14_style.py` | **no colours** - the figure mechanics built on top |
 
-| site | hex | hue | marker |
-|------|-----|-----|--------|
-| MD1  | `#6a4ce2` | violet | circle `o` |
-| MD2  | `#00b894` | aqua   | square `s` |
-| MD3  | `#008a17` | green  | triangle `^` |
-| WWE† | `#f2a600` | yellow | diamond `D` |
-| ART  | `#ec4647` | red    | inverted triangle `v` |
+If a hue is not in `parp14_colors.py` it does not belong in a figure. Never
+type a hex into a plotting script.
 
-† WWE is assigned by alignment to RNF146 (PDB 3V3L), not observed. Every key that
-lists it carries the dagger (`ST.site_label`) and every legend says so in words.
-It is **not** drawn hollow: a bar cannot be hollow, so that treatment could never
-have been applied in every panel, and a mark that changes between panels is worse
-than one that never changes.
+## Domains
 
-Shape is drawn alongside colour wherever sites appear as points. That is what
-lets five series share one axis, and it is also what makes the figures survive
-greyscale printing.
+Eleven domains, coloured by functional role, in a locked N->C order:
 
-## Validation — computed, not eyeballed
+| | domain | colour | role |
+|---|--------|--------|------|
+| 1 | RRM1 | `#93700F` | RNA-interacting - gold ramp, darkest |
+| 2 | RRM2 | `#B88C13` | gold ramp, mid |
+| 3 | RRM3 | `#DDA816` | gold ramp, lightest |
+| 4 | KH_N | `#117C60` | RNA-interacting - teal ramp, darkest |
+| 5 | KH_Ca | `#16A07B` | teal ramp, mid |
+| 6 | **MD1** | `#0072B2` | **eraser** (macrodomain hydrolase) |
+| 7 | **MD2** | `#6A3FA0` | **reader** - purple |
+| 8 | **MD3** | `#B31973` | **reader** - magenta |
+| 9 | KH_b | `#1CC497` | teal ramp, lightest |
+| 10 | **WWE** | `#F584CF` | **reader** - pink |
+| 11 | **ART** | `#C8481A` | **writer** (ADP-ribosyltransferase) |
 
-Run with the `dataviz` skill's validator, light surface `#ffffff`, all-pairs
-list (the figures include scatter and small-multiple forms, so adjacent-only is
-not enough):
+The colour already carries the role, so a caption does not have to repeat it.
+The three readers are purple / magenta / pink - each nameable in a talk,
+never "the lighter purple".
 
-```
-node scripts/validate_palette.js "#6a4ce2,#00b894,#008a17,#f2a600,#ec4647" --mode light --pairs all
-  [PASS] Lightness band         all 5 inside L 0.43–0.78
-  [PASS] Chroma floor           all 5 >= 0.1
-  [PASS] CVD separation         worst all-pairs ART<->MD3  dE 8.3 (protan), 8.8 tritan
-  [PASS] Normal-vision floor    worst all-pairs MD3<->MD2  dE 17.2
-  [WARN] Contrast vs surface    MD2 2.54, WWE 2.05 below 3:1
-```
+### KH_b sits after MD3
 
-The WARN is answered by the relief rule: every panel that uses those two ships
-direct labels or its companion `stats/*.csv` as the table view, and filled marks
-carry a thin ink edge (`ST.EDGE`) so they hold their shape against white.
+`KH_b` is residues 1389-1533; MD3 ends at 1388. The KH module is **split by
+the macrodomains**. Any axis built with `sorted()` destroys this and puts the
+KH units together, which is wrong. Use `ST.order_domains()`.
 
-### What this replaced, and why
+### Name mapping
 
-The previous palette — MD1 `#5B2C83`, MD2 `#2E86AB`, MD3 `#26A96C`, WWE
-`#8A8A8A`, ART `#C8481A` — **failed four of the five checks**:
+The analysis tree spells its units lowercase (`kh1-kh6`), the committed CSVs
+spell them mixed (`KHb-KH8`), the design system uses its own names (`KH_b`).
+`parp14_style.canonical()` matches all three, case-insensitively. The KH
+mapping is positional, not an exact residue match: the registry's `kh1-kh6`
+spans KH1-KH6 while the design system's cloning groups split at KH4/KH5, so
+`kh1-kh6 -> KH_N`, `kh7a -> KH_Ca`, `khb-kh8 -> KH_b` preserves the ramp and
+the N->C reading but not the group boundaries.
 
-```
-  [FAIL] Lightness band   MD1 0.401, outside the band
-  [FAIL] Chroma floor     MD2 0.099, WWE 0.000 (reads as grey)
-  [FAIL] CVD separation   WWE<->MD3 dE 5.0 (deutan)
-  [FAIL] Normal-vision    WWE<->MD3 dE 14.4 — below the floor at which a reader
-                          with full colour vision can separate the pair
-```
+## Shape as a second channel
 
-Grey for WWE is the specific thing that failed. WWE's status as an inferred site
-is now carried by the dagger and the legend text, not by desaturation.
+Each catalytic site carries a marker as well as a hue: MD1 circle, MD2
+square, MD3 triangle, WWE diamond, ART inverted triangle. The design system
+records MD1->MD2 as the one domain pair legal only with a secondary encoding
+(CVD dE 6.3); a distinct marker in every panel satisfies that everywhere,
+without exception. WWE additionally carries a dagger in every key - it is
+assigned by alignment to RNF146 (PDB 3V3L), not observed.
 
-## Everything that is not a site
+## Non-domain encodings
 
-A hue means a catalytic site and nothing else. Context, thresholds and groupings
-are deliberately drawn in things a site never wears.
+Two-group contrasts that are not domains (restraint class, kept vs dropped,
+tethered vs distal) take the two poles of the project diverging ramp plus the
+neutral linker grey, in `parp14_style.SLOT`. Never use these in a panel that
+also colours domains: the cool pole sits near MD1 blue.
 
-| role | value | used for |
-|------|-------|----------|
-| `CTX['rrm']` | `#dcd8d2` | RRM1–3 bands |
-| `CTX['kh']` | `#c3bfb8` | KH1–6 |
-| `CTX['flank']` | `#a7a39c` | KH7a, KHb–KH8 |
-| `CTX['present']` | `#ece9e4` | residues present in a construct |
-| `SLOT['a']` / `KEPT` / `INFORMATIVE` | `#257de0` | the series that survives a filter |
-| `SLOT['b']` | `#f47230` | a second non-site group |
-| `SLOT['neutral']` / `DROPPED` | `#9e9e9e` | the series that does not |
-| `INK` / `INK_2` / `RULE` / `GRID` | `#191919` / `#666666` / `#cccccc` / `#e8e8e8` | text, reference lines, spines, grid |
+Sequential magnitude uses `SEQUENTIAL_CMAP` (one hue, light to dark); signed
+quantities use `DIVERGING_CMAP` with its neutral midpoint; `STATUS` is
+reserved for pass/warn/fail and is never a series colour.
 
-**Sequential** (`ST.SEQ`, `ST.seq_cmap()`) is one hue, light to dark:
-`#cce3fd → #9dc8f7 → #6aabf1 → #338ced → #2370cd → #1757ac → #0e3d7e`.
-Never `viridis` or `magma` — they are multi-hue and read as categorical, which is
-exactly wrong for a magnitude. **Diverging** (`ST.DIV`, `ST.div_cmap()`) is blue
-↔ red with a neutral grey midpoint, for signed quantities only.
+## The tether rule
 
-**Status** (`ST.STATUS`) is reserved for design-run outcomes and always ships with
-the state named in words. ART red and status-critical measure dE 3.8 apart, so a
-status colour is never drawn in a panel that also draws ART.
+`parp14_style.tethered(i, j)` is true when no other domain lies between two
+domains in the N->C order. Their contact is enforced by the connecting
+linker whatever the fold does, so it is not evidence about architecture: such
+pairs are masked in the contact map and excluded from the distal statistic.
 
-## The rules, in the order they bind
+This replaced a `sequence gap <= 5 residues` threshold, which was wrong in
+both directions - an arbitrary cut, and it classified MD2-MD3 as *distal*
+because their linker is 13 residues (MD2 ends 1193, MD3 starts 1207) even
+though nothing lies between them, counting a covalently enforced contact as a
+long-range one.
 
-1. Colour carries identity only for the five catalytic sites.
-2. The five hues are fixed, never cycled or reordered. A sixth series folds into a
-   neutral or gets its own panel; it does not get a new hue.
-3. Shape is drawn alongside colour wherever sites appear as points.
-4. Sequential is one hue light-to-dark; signed data is the diverging pair with a
-   neutral midpoint.
-5. A threshold is not a series: reference lines are dashed ink, and labelled.
-6. Text wears ink, never the series colour.
-7. Status colours are reserved, named in words, and never share a panel with ART.
-8. No titles on any canvas — axis labels, tick labels, series keys and panel
-   letters only. `axes.titlesize` is 0 so a stray title is invisible rather than
-   wrong. Everything else goes in `FIGURE_LEGENDS.md`.
+## A superseded palette
 
-## Changing it
+An earlier revision of `parp14_style.py` carried an invented five-hue palette
+(MD1 violet, MD2 teal-green, MD3 green, WWE amber, ART coral) derived from a
+validator rather than from this project's scheme. It recoloured MD1-MD3 away
+from the design system and created a second convention. It is gone. Do not
+reintroduce a locally derived palette: extend the system instead, following
+`guidelines/palette-validation.md` in the design system.
 
-Edit `parp14_style.py`, re-run the validator on the categorical slots, paste the
-output into the module docstring and into this file, then regenerate everything:
-
-```bash
-python sim_analysis/make_all_figures.py     # all 13; argv filters truncate the legends file
-python sim_analysis/fig_constructs.py       # the construct panel
-```
-
-Do not run `make_all_figures.py` with an argv filter as the last step: it rewrites
-`FIGURE_LEGENDS.md` with only the figures named.
-
-## The dark-surface steps
-
-Figures are published on white, so `parp14_style.py` carries only the light
-palette. Screen surfaces that are dark (the design-system artifact, the paper
-outline, any slide on a dark ground) need their own steps, because `#f2a600`
-sits at OKLCH L 0.779 and the dark band is [0.48, 0.70]. They are **not** an
-automatic lightening of the light set; they were re-stepped and re-validated
-against surface `#191919`:
-
-| site | light | dark |
-|------|-------|------|
-| MD1  | `#6a4ce2` | `#6a4ce2` |
-| MD2  | `#00b894` | `#00b894` |
-| MD3  | `#008a17` | `#008a17` |
-| WWE  | `#f2a600` | `#c98c00` |
-| ART  | `#ec4647` | `#e34a62` |
+## Regenerating
 
 ```
-node scripts/validate_palette.js "#6a4ce2,#00b894,#008a17,#c98c00,#e34a62" \
-     --mode dark --pairs all
+cd sim_analysis
+python make_all_figures.py     # the 13 Q and S figures, and FIGURE_LEGENDS.md
+python fig_constructs.py       # S0, the construct panel
 ```
 
-0 FAILs. The worst CVD pair is ΔE 6.5 (protanopia), inside the 6–8 band that is
-legal only with a secondary encoding — the marker shapes are that encoding, so
-no dark panel may drop them.
-
-ART had to move as well as WWE. Darkening WWE alone collided with the light ART
-under deuteranopia (ΔE 4.1–6.0). Candidate sets that were tried and rejected are
-listed in the design-system artifact's README.
-
-There is one dark set, these five values. Anything on a dark ground uses them.
+Run `make_all_figures.py` with no arguments. An argv-filtered run rewrites
+`FIGURE_LEGENDS.md` with only the figures it drew, truncating the rest.
+Run `fig_constructs.py` after it, not before - it does not write legends, so
+the order only matters for the figure files.
