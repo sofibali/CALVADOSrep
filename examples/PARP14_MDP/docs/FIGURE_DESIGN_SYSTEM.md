@@ -122,3 +122,35 @@ python sim_analysis/fig_constructs.py       # the construct panel
 
 Do not run `make_all_figures.py` with an argv filter as the last step: it rewrites
 `FIGURE_LEGENDS.md` with only the figures named.
+
+## The dark-surface steps
+
+Figures are published on white, so `parp14_style.py` carries only the light
+palette. Screen surfaces that are dark (the design-system artifact, the paper
+outline, any slide on a dark ground) need their own steps, because `#f2a600`
+sits at OKLCH L 0.779 and the dark band is [0.48, 0.70]. They are **not** an
+automatic lightening of the light set; they were re-stepped and re-validated
+against surface `#191919`:
+
+| site | light | dark |
+|------|-------|------|
+| MD1  | `#6a4ce2` | `#6a4ce2` |
+| MD2  | `#00b894` | `#00b894` |
+| MD3  | `#008a17` | `#008a17` |
+| WWE  | `#f2a600` | `#c98c00` |
+| ART  | `#ec4647` | `#e34a62` |
+
+```
+node scripts/validate_palette.js "#6a4ce2,#00b894,#008a17,#c98c00,#e34a62" \
+     --mode dark --pairs all
+```
+
+0 FAILs. The worst CVD pair is ΔE 6.5 (protanopia), inside the 6–8 band that is
+legal only with a secondary encoding — the marker shapes are that encoding, so
+no dark panel may drop them.
+
+ART had to move as well as WWE. Darkening WWE alone collided with the light ART
+under deuteranopia (ΔE 4.1–6.0). Candidate sets that were tried and rejected are
+listed in the design-system artifact's README.
+
+There is one dark set, these five values. Anything on a dark ground uses them.
