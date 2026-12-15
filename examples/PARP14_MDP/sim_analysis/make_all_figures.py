@@ -36,7 +36,10 @@ import parp14_style as ST
 ST.apply()
 plt.rcParams.update({'figure.dpi': 110, 'savefig.dpi': 300})
 
-SITES = ST.SITE_ORDER
+# Accessibility figures (Q3, Q4, S1, S2) only. WWE is excluded - see
+# ST.ACC_NOTE. Figures about architecture or contacts still use
+# ST.SITE_ORDER / all eleven domains.
+SITES = ST.ACC_SITES
 # Colour, shape and every other styling decision live in parp14_style.py. The
 # palette there was chosen by running the colour validator, not by eye; this
 # file must not define a hue of its own.
@@ -248,7 +251,9 @@ def fig_q2():
 def fig_q3():
     fo = load_fopen()
     sets = sorted(fo.keys())
-    order = ['MD1', 'MD2', 'ART', 'MD3', 'WWE']
+    # the accessibility ranking order, not N->C; filtered through SITES
+    # so the WWE exclusion reaches this figure as well
+    order = [x for x in ['MD1', 'MD2', 'ART', 'MD3', 'WWE'] if x in SITES]
     rows, viol = [], 0
     for s in sets:
         means = {}
@@ -273,12 +278,14 @@ def fig_q3():
         e = np.array([(sdf[(sdf['set'] == s) & (sdf['site'] == site)]['hi'].mean() -
                        sdf[(sdf['set'] == s) & (sdf['site'] == site)]['mean'].mean())
                       for s in sets])
-        ax.bar(x + (k - 2) * w, m, w, yerr=e, capsize=1.5, color=SITE_C[site],
+        # centre the group on the tick whatever len(order) is
+        ax.bar(x + (k - (len(order) - 1) / 2) * w, m, w, yerr=e, capsize=1.5,
+               color=SITE_C[site],
                edgecolor=ST.EDGE, linewidth=0.5,
                error_kw=dict(lw=0.7), label=ST.site_label(site))
     ax.set_xticks(x); ax.set_xticklabels(sets, rotation=70, ha='right')
     ax.set_ylabel('f$_{open}$  (SAA / open-state SAA)')
-    ax.legend(frameon=False, ncol=5, loc='upper center')
+    ax.legend(frameon=False, ncol=len(order), loc='upper center')
     panel(ax, 'A')
 
     # Panels B and C ask the same question of the two metrics. The documented
@@ -355,7 +362,8 @@ def fig_q3():
            'practical consequence is that any statement of the form "site X is '
            'more occluded than site Y" must say which metric it used. WWE is '
            'included as a catalytic site by alignment to RNF146 (PDB 3V3L); '
-           'that assignment is a hypothesis, not an observation.')
+           'that assignment is a hypothesis, not an observation.'
+           + ' ' + ST.ACC_NOTE)
 
 
 def RNG_J(n, s=0.06):
@@ -422,7 +430,8 @@ def fig_q4():
            'activity, and nothing in it licenses a statement about which '
            'reaction actually dominates in cells. Rows flagged '
            'protocol_matched = False compare constructs built under different '
-           'preparation protocols and carry that confound.')
+           'preparation protocols and carry that confound.'
+           + ' ' + ST.ACC_NOTE)
 
 
 # ========================================== Q5  inter-domain contacts
@@ -441,15 +450,33 @@ def fig_q5():
     # excluded from the statistic. This supersedes the old 'sequence gap <= 5
     # residues' cut, which called MD2-MD3 distal because their linker is 13
     # residues even though nothing lies between them.
-    m['tethered'] = [ST.tethered(a, b) for a, b in
-                     zip(m['domain_i'], m['domain_j'])]
+    # The KH7a-KHb weld is a model input exactly as the backbone is, so a
+    # contact it produces is excluded on the same grounds. The welded domain
+    # pairs are read from the full-length restraint file itself.
+    if BASE not in sys.path:
+        sys.path.insert(0, BASE)
+    import sim_registry as _R
+    _rf = os.path.join(BASE, 'fl_optimized', 'input', 'custom_restraints.txt')
+    WELDED = (ST.restrained_domain_pairs(_rf, _R.DOMAIN_UNITS)
+              if os.path.exists(_rf) else set())
+    m['enforced_by'] = [ST.enforced(a, b, WELDED) or ''
+                        for a, b in zip(m['domain_i'], m['domain_j'])]
+    m['weld_adjacent'] = [ST.weld_adjacent(a, b, WELDED)
+                          for a, b in zip(m['domain_i'], m['domain_j'])]
+    m['tethered'] = m['enforced_by'] != ''
 
     M = np.full((len(doms), len(doms)), np.nan)
+    W = np.zeros((len(doms), len(doms)), bool)
+    A = np.zeros((len(doms), len(doms)), bool)
     for _, r in m.iterrows():
-        if r['tethered']:
-            continue
         i, j = ix[r['domain_i']], ix[r['domain_j']]
+        if r['enforced_by']:
+            if r['enforced_by'] == 'weld':
+                W[i, j] = W[j, i] = True
+            continue
         M[i, j] = M[j, i] = r['frac_frames_in_contact']
+        if r['weld_adjacent']:
+            A[i, j] = A[j, i] = True
 
     fig, axes = plt.subplots(1, 2, figsize=(11.6, 5.0),
                              gridspec_kw={'width_ratios': [1.15, 1],
@@ -468,6 +495,18 @@ def fig_q5():
         t.set_color(ST.domain_color(d))
     for t, d in zip(ax.get_yticklabels(), doms):
         t.set_color(ST.domain_color(d))
+    # Weld-produced cells get a hatch so they are distinguishable from the
+    # backbone-tethered ones at a glance; both are inputs, not results.
+    for i in range(len(doms)):
+        for j in range(len(doms)):
+            if W[i, j]:
+                ax.add_patch(plt.Rectangle((j - 0.5, i - 0.5), 1, 1,
+                                           facecolor='none', hatch='///',
+                                           edgecolor=ST.INK_3, linewidth=0.0))
+            elif A[i, j]:
+                ax.add_patch(plt.Rectangle((j - 0.5, i - 0.5), 1, 1,
+                                           facecolor='none', edgecolor=ST.INK,
+                                           linewidth=1.1, linestyle=':'))
     cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
     cb.set_label('contact fraction', labelpad=8)
     ax.set_title('')
@@ -475,18 +514,27 @@ def fig_q5():
     ax.plot([], [], marker='s', linestyle='none', markersize=7,
             markerfacecolor=ST.CTX['masked'], markeredgecolor=ST.RULE,
             label='not evaluated:\nself, or backbone-tethered')
+    ax.add_patch(plt.Rectangle((0, 0), 0, 0, facecolor=ST.CTX['masked'],
+                               hatch='///', edgecolor=ST.INK_3, linewidth=0.0,
+                               label='not evaluated:\nthe KH7a-KHb weld'))
+    ax.add_patch(plt.Rectangle((0, 0), 0, 0, facecolor='none',
+                               edgecolor=ST.INK, linewidth=1.1, linestyle=':',
+                               label='kept, but stands next\nto the weld'))
     fig.legend(handles=ax.get_legend_handles_labels()[0],
                labels=ax.get_legend_handles_labels()[1],
-               loc='lower left', bbox_to_anchor=(0.405, 0.015), frameon=False,
-               handletextpad=0.6, fontsize=7.5)
+               loc='upper left', bbox_to_anchor=(0.055, 0.015), ncol=3,
+               frameon=False, handletextpad=0.6, columnspacing=1.6,
+               fontsize=7.5)
     panel(ax, 'A')
 
     ax = axes[1]
     adj = m[m['tethered']]['frac_frames_in_contact'].values
     dis = m[~m['tethered']]['frac_frames_in_contact'].values
-    groups = [('backbone-tethered\n(consecutive domains)', adj,
+    nweld = int(m['enforced_by'].str.contains('weld').sum())
+    free = m[~m['tethered'] & ~m['weld_adjacent']]['frac_frames_in_contact'].values
+    groups = [('enforced by the model\n(backbone bond or weld)', adj,
                ST.GROUP['tethered']),
-              ('distal\n($\\geq$1 domain between)', dis, ST.GROUP['distal'])]
+              ('free to vary\n(neither)', dis, ST.GROUP['distal'])]
     for k, (lab, v, c) in enumerate(groups):
         ax.scatter(np.full(v.size, k) + RNG_J(v.size, 0.09), v, s=18, color=c,
                    alpha=0.85, edgecolor='none', label=f'{lab}  (n = {v.size})')
@@ -514,9 +562,22 @@ def fig_q5():
            'sequence separation > 20 excluded - NOT centre-of-mass proximity, '
            'which returns an empty matrix here because MD1-MD2 COM separation '
            'is 5.8 nm while the domains themselves are only 3-4 nm across. '
-           'B: the same values split by whether the backbone forces the two domains together; black bars are the mean with its 95% t interval. A pair is backbone-tethered when no other domain lies between the two in sequence, so the connecting linker holds their surfaces together whatever the tertiary architecture does - that contact is not evidence about architecture and is excluded from the distal group and masked in A. This rule replaces an earlier sequence-gap threshold (gap <= 5 residues), which classified MD2-MD3 as distal because their linker is 13 residues long even though no domain lies between them, and so counted a covalently enforced contact as a long-range one. '
-           f'Statistical estimate: backbone-tethered pairs {sa["mean"]:.3f} '
-           f'(95% CI {sa["lo"]:.3f} to {sa["hi"]:.3f}, n = {sa["n"]}) vs distal '
+           'B: the same values split by whether the MODEL forces the two domains together; black bars are the mean with its 95% t interval. A pair is backbone-tethered when no other domain lies between the two in sequence, so the connecting linker holds their surfaces together whatever the tertiary architecture does - that contact is not evidence about architecture and is excluded from the distal group and masked in A. This rule replaces an earlier sequence-gap threshold (gap <= 5 residues), which classified MD2-MD3 as distal because their linker is 13 residues long even though no domain lies between them, and so counted a covalently enforced contact as a long-range one. '
+           'The same exclusion is applied to the KH7a-KHb weld: those 141 Go-model '
+           'pairs are a model input exactly as the backbone is, so the cell '
+           'they produce is hatched and excluded rather than reported as a '
+           'discovered interface. The welded domain pair is read from the '
+           'full-length restraint file itself, not hardcoded. '
+           + f'{int(m["weld_adjacent"].sum())} further pairs are kept but ringed '
+           'with a dotted outline because one of their members is bonded to a '
+           'welded domain: KH1-KH6/KHb-KH8, '
+           'which saturates at 0.9996 and should be read as a consequence of '
+           'the weld, and MD1/KHb-KH8 at 0.587, which does not saturate and '
+           'may be real. '
+           + (f'Excluding both ringed pairs moves the free-group mean from '
+              f'{sd_["mean"]:.3f} to {ci(free)["mean"]:.3f} (n = {ci(free)["n"]}). '
+              if len(free) and len(free) != sd_['n'] else '') + f'Statistical estimate: model-enforced pairs {sa["mean"]:.3f} '
+           f'(95% CI {sa["lo"]:.3f} to {sa["hi"]:.3f}, n = {sa["n"]}) vs free '
            f'pairs {sd_["mean"]:.3f} ({sd_["lo"]:.3f} to {sd_["hi"]:.3f}, '
            f'n = {sd_["n"]}); difference {diff:+.3f}, permutation p '
            f'{fmt_p(p, sa["n"], sd_["n"])} ({mode}), a '
@@ -846,7 +907,8 @@ def fig_s1():
            'the KH region free (Model A). Linker-excised and linker-retained '
            'construct families both appear here and are not interchangeable - '
            'the _full sets keep every residue while the older short sets excise '
-           'inter-domain linkers.')
+           'inter-domain linkers.'
+           + ' ' + ST.ACC_NOTE)
 
 
 # ================= S2  Model A vs Model B, the KH-restraint test
@@ -951,7 +1013,8 @@ def fig_s2():
            'region is the part of PARP14 with no experimental structure, so if '
            'the choice of how to treat it moved the macrodomain accessibilities '
            'the whole ladder would be a modelling artefact. Per-comparison '
-           'p-values and replicate counts are in the companion CSV.')
+           'p-values and replicate counts are in the companion CSV.'
+           + ' ' + ST.ACC_NOTE)
 
 
 # ================= S3  the three full-length setups

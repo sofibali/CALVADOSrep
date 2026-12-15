@@ -52,6 +52,19 @@ LABEL_TO_DOMAIN.update({
 SITE_ORDER = ['MD1', 'MD2', 'MD3', 'WWE', 'ART']
 SITE = {s: DOMAIN[s] for s in SITE_ORDER}
 
+#: Sites reported in ACCESSIBILITY figures. WWE is excluded by project
+#: decision: it is assigned by alignment to RNF146 (PDB 3V3L) and has never
+#: been observed in PARP14, so an accessibility number for it is a number for
+#: a hypothesised pocket. It is still drawn wherever a figure reports what a
+#: construct CONTAINS (the architecture ribbon, the construct map) or where
+#: domains interact (the contact map) - there the claim is about the chain,
+#: not about a catalytic site.
+ACC_EXCLUDED = {'WWE'}
+ACC_SITES = [x for x in SITE_ORDER if x not in ACC_EXCLUDED]
+ACC_NOTE = ('WWE is excluded from every accessibility panel: it is assigned '
+            'by alignment to RNF146 (PDB 3V3L), never observed in PARP14, so '
+            'an accessibility value for it describes a hypothesised pocket.')
+
 #: Shape is the second channel. The design system notes MD1->MD2 is the one
 #: domain pair legal only with a label (CVD dE 6.3); a distinct marker per
 #: site satisfies that everywhere, in every panel, without exception.
@@ -126,6 +139,90 @@ def tethered(name_i, name_j, order=None):
     if a is None or b is None:
         return False
     return abs(a - b) == 1
+
+
+def restrained_domain_pairs(restraint_file, domain_spans):
+    """Domain pairs that a restraint file welds together, read from the file.
+
+    Maps every restrained residue onto its domain and returns the set of
+    domain pairs that carry at least one restrained residue pair. Nothing is
+    hardcoded: if the weld moves, this moves with it.
+    """
+    pairs = set()
+
+    def dom_of(res):
+        for u, (lo, hi) in domain_spans.items():
+            if lo <= res <= hi:
+                return canonical(u)
+        return None
+
+    with open(restraint_file) as fh:
+        for line in fh:
+            parts = [p.strip() for p in line.strip().split('|')]
+            if len(parts) != 3:
+                continue
+            try:
+                a = dom_of(int(parts[0].split()[-1]))
+                b = dom_of(int(parts[1].split()[-1]))
+            except (ValueError, IndexError):
+                continue
+            if a and b and a != b:
+                pairs.add(frozenset((a, b)))
+    return pairs
+
+
+def enforced(name_i, name_j, welded, order=None):
+    """How a domain pair's contact is produced, if the model produces it.
+
+    Returns 'backbone' - consecutive domains, held together by their linker
+            'weld'     - the two domains are directly restrained together
+            None       - free to vary; only this kind is evidence
+
+    One rule covers both: the pair is joined by an edge the model imposes.
+    A backbone bond and a Go-model weld are the same thing here - a degree of
+    freedom the simulation never had to sample - so a contact across either
+    is an input, not a result.
+    """
+    seq = list(order or DOMAIN_ORDER)
+    rank = {d: i for i, d in enumerate(seq)}
+    a, b = canonical(name_i), canonical(name_j)
+    if a not in rank or b not in rank:
+        return None
+    if abs(rank[a] - rank[b]) == 1:
+        return 'backbone'
+    if frozenset((a, b)) in welded:
+        return 'weld'
+    return None
+
+
+def weld_adjacent(name_i, name_j, welded, order=None):
+    """A pair one step removed from the weld: one member is bonded to a
+    welded domain and the other IS its weld partner.
+
+    Not excluded - a second-order consequence is not automatically a forced
+    one, and the measured values show it: KH1-KH6/KHb-KH8 saturates at
+    0.9996 while MD1/KHb-KH8 sits at 0.59. Flagged so the reader can see
+    which distal values stand next to the weld, and the legend reports the
+    group mean with and without them.
+    """
+    seq = list(order or DOMAIN_ORDER)
+    rank = {d: i for i, d in enumerate(seq)}
+    a, b = canonical(name_i), canonical(name_j)
+    if a not in rank or b not in rank:
+        return False
+    if enforced(a, b, welded, seq):
+        return False
+
+    def bonded(x, y):
+        return abs(rank[x] - rank[y]) == 1
+
+    for mid in seq:
+        if mid in (a, b):
+            continue
+        if ((bonded(a, mid) and frozenset((mid, b)) in welded)
+                or (frozenset((a, mid)) in welded and bonded(mid, b))):
+            return True
+    return False
 
 
 TETHER_RULE = ('domains with no other domain between them in the N->C order; '
