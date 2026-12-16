@@ -16,6 +16,7 @@ does not take the rest of the run down. Failures are reported at the end and
 recorded in the legend file rather than silently leaving a gap.
 """
 import os, sys, json, traceback
+import glob
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -173,7 +174,6 @@ def fig_q1():
 
 # ========================================================= Q2  no states
 def fig_q2():
-    import glob
     files = sorted(glob.glob(os.path.join(BASE, 'data/its_results_*.npz')))
     use = []
     for f in files:
@@ -533,7 +533,16 @@ def fig_q5():
     if BASE not in sys.path:
         sys.path.insert(0, BASE)
     import sim_registry as _R
-    _rf = os.path.join(BASE, 'fl_optimized', 'input', 'custom_restraints.txt')
+    # the set the contact map is computed on, and therefore the restraint
+    # file whose weld is excluded; written by compute_domain_contacts.py
+    try:
+        _pv = json.load(open(os.path.join(F4,
+                        'f4a_domain_contact_map.provenance.json')))
+        CSET = _pv.get('set', 'fl_full_go')
+    except Exception:
+        _pv, CSET = {}, 'fl_full_go'
+    _rf = next((p for p in sorted(glob.glob(os.path.join(
+        BASE, CSET, 'input', 'custom_restraints*.txt')))), '')
     WELDED = (ST.restrained_domain_pairs(_rf, _R.DOMAIN_UNITS)
               if os.path.exists(_rf) else set())
     m['enforced_by'] = [ST.enforced(a, b, WELDED) or ''
