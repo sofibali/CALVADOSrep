@@ -115,7 +115,8 @@ def _flat_replicate_dirs(folder):
     grid -- e.g. a handful of independent long runs named arbitrarily
     (fl_go's state-*_tica_seed-*_sample-*_fr*/ dirs)."""
     return [d for d in sorted(folder.iterdir())
-            if d.is_dir() and list(d.glob('*.dcd'))]
+            if d.is_dir() and [x for x in d.glob('*.dcd')
+                              if not x.name.startswith('backup')]]
 
 
 def _resolve_sim_dir(set_key, seed, sample):
@@ -204,7 +205,10 @@ def worker_contacts(set_key, seed, sample):
 
     sim_dir = _resolve_sim_dir(set_key, seed, sample)
     pdb = _resolve_topology_pdb(sim_dir)
-    dcds = list(sim_dir.glob('*.dcd'))
+    # a restarted run leaves a backup_*.dcd fragment beside the real one;
+    # an unsorted pick lands on the fragment and silently truncates the run
+    dcds = sorted(x for x in sim_dir.glob('*.dcd')
+                  if not x.name.startswith('backup'))
     if not pdb.is_file() or not dcds:
         return None
 

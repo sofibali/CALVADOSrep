@@ -34,10 +34,23 @@ def weld_of(c):
     return None, 0
 
 
+def production_dcd(d):
+    """The production trajectory of a run directory.
+
+    A run that was restarted leaves a 'backup_*.dcd' fragment beside the real
+    trajectory. An unsorted glob()[0] picks that fragment on most filesystems,
+    which is how an earlier version of this audit reported five complete sets
+    as 2-of-5: it was measuring the backup, not the run.
+    """
+    cand = [x for x in sorted(glob.glob(os.path.join(d, '*.dcd')))
+            if not os.path.basename(x).startswith('backup')]
+    return cand[0] if cand else None
+
+
 def runs_of(c):
     out = []
     for d in sorted(glob.glob(os.path.join(BASE, c, '*'))):
-        if os.path.isdir(d) and glob.glob(os.path.join(d, '*.dcd')):
+        if os.path.isdir(d) and production_dcd(d):
             out.append(d)
     return out
 
@@ -63,7 +76,7 @@ for c in sorted(R.SETS.keys()):
         try:
             cfg = yaml.safe_load(open(os.path.join(d, 'config.yaml')))
             top = glob.glob(os.path.join(d, 'top.pdb')) or glob.glob(os.path.join(d, '*.pdb'))
-            u = mda.Universe(top[0], glob.glob(os.path.join(d, '*.dcd'))[0])
+            u = mda.Universe(top[0], production_dcd(d))
             lens.append(len(u.trajectory) * cfg['wfreq'] * float(cfg.get('dt', 0.01)) / 1000.0)
         except Exception:
             continue
