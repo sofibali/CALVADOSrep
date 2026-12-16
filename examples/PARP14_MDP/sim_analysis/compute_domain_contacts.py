@@ -32,7 +32,7 @@ import MDAnalysis as mda
 from MDAnalysis.lib.distances import self_capped_distance
 
 BASE = '/home/sbali/CALVADOS/examples/PARP14_MDP'
-OUT = '/home/sbali/parp14_f4_analysis'
+OUT = os.path.join(BASE, 'f4_analysis')
 sys.path.insert(0, BASE)
 import sim_registry as R  # noqa: E402
 

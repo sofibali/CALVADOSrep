@@ -20,7 +20,7 @@ import sys
 import pandas as pd
 
 BASE = '/home/sbali/CALVADOS/examples/PARP14_MDP'
-OUT = '/home/sbali/parp14_f4_analysis/restraint_audit.csv'
+OUT = '/home/sbali/CALVADOS/examples/PARP14_MDP/f4_analysis/restraint_audit.csv'
 sys.path.insert(0, BASE)
 import sim_registry as R  # noqa: E402
 

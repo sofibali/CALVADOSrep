@@ -1,0 +1,6 @@
+group,n_sets,mean_fopen,sd,ci_lo,ci_hi
+retained,10,0.8580,0.0168,0.8460,0.8701
+excised,2,0.5836,0.0142,0.4563,0.7109
+difference,,0.2744,,,
+perm_p,exact,0.015152,,,
+perm_splits,,66,,,

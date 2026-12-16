@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fig_stats import ci, perm, paired_perm, fmt_p, perm_floor
 
 BASE = '/home/sbali/CALVADOS/examples/PARP14_MDP'
-F4 = '/home/sbali/parp14_f4_analysis'
+F4 = os.path.join(BASE, 'f4_analysis')
 OUT = os.path.join(F4, 'figures_all')
 STATS = os.path.join(OUT, 'stats')
 os.makedirs(STATS, exist_ok=True)

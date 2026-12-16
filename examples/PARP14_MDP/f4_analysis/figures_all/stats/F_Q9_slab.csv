@@ -1,0 +1,11 @@
+construct,arm,n_chain,frac_condensed,rho_dense,K_rna,n_rna_beads
+core_full_go,rna,47,0.5383,633.28,17.93,1120
+fl,rna,30,0.7242,456.13,12.17,720
+fl_wwe_full_go,rna,31,0.8637,109.99,9.02,720
+kh1_art_full,rna,34,0.7912,190.34,6.72,800
+md_full,rna,83,0.9657,2865.9,98.62,2000
+core_full_go,homotypic,47,0.734,115.7,,0
+fl,homotypic,30,0.79,179.43,,0
+fl_wwe_full_go,homotypic,31,0.7234,131.05,,0
+kh1_art_full,homotypic,34,0.7007,120.88,,0
+md_full,homotypic,83,0.9253,3056.23,,0

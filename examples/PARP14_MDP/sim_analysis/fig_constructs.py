@@ -20,7 +20,7 @@ from matplotlib.patches import Patch
 import sim_registry as R
 import fig_stats as FS
 
-OUT = '/home/sbali/parp14_f4_analysis/figures_all'
+OUT = '/home/sbali/CALVADOS/examples/PARP14_MDP/f4_analysis/figures_all'
 os.makedirs(os.path.join(OUT, 'stats'), exist_ok=True)
 NPZ = '/home/sbali/CALVADOS/examples/PARP14_MDP/data/accessibility_stats.npz'
 SITES = ['MD1', 'MD2', 'MD3', 'WWE', 'ART']

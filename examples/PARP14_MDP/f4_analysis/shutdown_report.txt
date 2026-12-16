@@ -1,0 +1,132 @@
+=== PRE-KILL SNAPSHOT  Tue Dec  8 17:09:49 PST 2026 ===
+
+mka_full_khr seed-1_sample-0 90.5 ns ckpt=no
+mka_full_khr seed-2_sample-0 85.7 ns ckpt=no
+mka_full_khr seed-3_sample-0 89.9 ns ckpt=no
+mka_full_khr seed-4_sample-0 86.3 ns ckpt=no
+mka_full_khr seed-5_sample-0 90.6 ns ckpt=no
+core_full_go_khr seed-1_sample-0 83.1 ns ckpt=no
+core_full_go_khr seed-2_sample-0 82.3 ns ckpt=no
+core_full_go_khr seed-3_sample-0 78.8 ns ckpt=no
+core_full_go_khr seed-4_sample-0 86.1 ns ckpt=no
+core_full_go_khr seed-5_sample-0 84.9 ns ckpt=no
+kh1_art_full_khr seed-1_sample-0 65.3 ns ckpt=no
+kh1_art_full_khr seed-2_sample-0 64.2 ns ckpt=no
+kh1_art_full_khr seed-3_sample-0 68.4 ns ckpt=no
+kh1_art_full_khr seed-4_sample-0 64.1 ns ckpt=no
+kh1_art_full_khr seed-5_sample-0 65.1 ns ckpt=no
+fl_full_go_khr seed-1_sample-0 58.3 ns ckpt=no
+fl_full_go_khr seed-2_sample-0 59.1 ns ckpt=no
+fl_full_go_khr seed-3_sample-0 58.8 ns ckpt=no
+fl_full_go_khr seed-4_sample-0 60.7 ns ckpt=no
+fl_full_go_khr seed-5_sample-0 57.8 ns ckpt=no
+md3_wwe_full_khr seed-1_sample-0 0.0 ns ckpt=no
+md3_wwe_full_khr seed-2_sample-0 0.0 ns ckpt=no
+md3_wwe_full_khr seed-3_sample-0 0.0 ns ckpt=no
+md3_wwe_full_khr seed-4_sample-0 0.0 ns ckpt=no
+md3_wwe_full_khr seed-5_sample-0 0.0 ns ckpt=no
+md3_art_full_khr seed-1_sample-0 0.0 ns ckpt=no
+md3_art_full_khr seed-2_sample-0 0.0 ns ckpt=no
+md3_art_full_khr seed-3_sample-0 0.0 ns ckpt=no
+md3_art_full_khr seed-4_sample-0 0.0 ns ckpt=no
+md3_art_full_khr seed-5_sample-0 0.0 ns ckpt=no
+md2_wwe_full_khr seed-1_sample-0 0.0 ns ckpt=no
+md2_wwe_full_khr seed-2_sample-0 0.0 ns ckpt=no
+md2_wwe_full_khr seed-3_sample-0 0.0 ns ckpt=no
+md2_wwe_full_khr seed-4_sample-0 0.0 ns ckpt=no
+md2_wwe_full_khr seed-5_sample-0 0.0 ns ckpt=no
+md2_art_full_khr seed-1_sample-0 0.0 ns ckpt=no
+md2_art_full_khr seed-2_sample-0 0.0 ns ckpt=no
+md2_art_full_khr seed-3_sample-0 0.0 ns ckpt=no
+md2_art_full_khr seed-4_sample-0 0.0 ns ckpt=no
+md2_art_full_khr seed-5_sample-0 0.0 ns ckpt=no
+mka_wwe_full_khr seed-1_sample-0 0.0 ns ckpt=no
+mka_wwe_full_khr seed-2_sample-0 0.0 ns ckpt=no
+mka_wwe_full_khr seed-3_sample-0 0.0 ns ckpt=no
+mka_wwe_full_khr seed-4_sample-0 0.0 ns ckpt=no
+mka_wwe_full_khr seed-5_sample-0 0.0 ns ckpt=no
+core_wwe_full_go_khr seed-1_sample-0 0.0 ns ckpt=no
+core_wwe_full_go_khr seed-2_sample-0 0.0 ns ckpt=no
+core_wwe_full_go_khr seed-3_sample-0 0.0 ns ckpt=no
+core_wwe_full_go_khr seed-4_sample-0 0.0 ns ckpt=no
+core_wwe_full_go_khr seed-5_sample-0 0.0 ns ckpt=no
+kh1_wwe_full_khr seed-1_sample-0 0.0 ns ckpt=no
+kh1_wwe_full_khr seed-2_sample-0 0.0 ns ckpt=no
+kh1_wwe_full_khr seed-3_sample-0 0.0 ns ckpt=no
+kh1_wwe_full_khr seed-4_sample-0 0.0 ns ckpt=no
+kh1_wwe_full_khr seed-5_sample-0 0.0 ns ckpt=no
+fl_wwe_full_go_khr seed-1_sample-0 0.0 ns ckpt=no
+fl_wwe_full_go_khr seed-2_sample-0 0.0 ns ckpt=no
+fl_wwe_full_go_khr seed-3_sample-0 0.0 ns ckpt=no
+fl_wwe_full_go_khr seed-4_sample-0 0.0 ns ckpt=no
+fl_wwe_full_go_khr seed-5_sample-0 0.0 ns ckpt=no
+
+=== STEP 1: Tier 3 chain watcher (kill FIRST - it would launch 40 reps) ===
+  TERM watcher pid 2804032
+  TERM watcher pid 2804034
+
+=== STEP 2: run_all.sh driver shells (before the python they respawn) ===
+  TERM run_all pid 2798462
+  TERM run_all pid 2798464
+  TERM run_all pid 2798468
+  TERM run_all pid 2798469
+  TERM run_all pid 2798472
+  TERM run_all pid 2798473
+  TERM run_all pid 2798475
+  TERM run_all pid 2799136
+  TERM run_all pid 2799138
+  TERM run_all pid 2799142
+  TERM run_all pid 2799143
+  TERM run_all pid 2799145
+  TERM run_all pid 2799147
+  TERM run_all pid 2799149
+  TERM run_all pid 2799860
+  TERM run_all pid 2799862
+  TERM run_all pid 2799873
+  TERM run_all pid 2799875
+  TERM run_all pid 2799877
+  TERM run_all pid 2799879
+  TERM run_all pid 2799880
+  TERM run_all pid 2800605
+  TERM run_all pid 2800608
+  TERM run_all pid 2800614
+  TERM run_all pid 2800615
+  TERM run_all pid 2800618
+  TERM run_all pid 2800620
+  TERM run_all pid 2800623
+
+=== STEP 3: CALVADOS replicates (TERM, then KILL stragglers) ===
+  TERM rep pid 2798470 mka_full_khr/seed-1_sample-0
+  TERM rep pid 2798471 mka_full_khr/seed-2_sample-0
+  TERM rep pid 2798474 mka_full_khr/seed-3_sample-0
+  TERM rep pid 2798476 mka_full_khr/seed-4_sample-0
+  TERM rep pid 2798477 mka_full_khr/seed-5_sample-0
+  TERM rep pid 2799144 core_full_go_khr/seed-1_sample-0
+  TERM rep pid 2799146 core_full_go_khr/seed-2_sample-0
+  TERM rep pid 2799148 core_full_go_khr/seed-3_sample-0
+  TERM rep pid 2799150 core_full_go_khr/seed-4_sample-0
+  TERM rep pid 2799151 core_full_go_khr/seed-5_sample-0
+  TERM rep pid 2799874 kh1_art_full_khr/seed-1_sample-0
+  TERM rep pid 2799876 kh1_art_full_khr/seed-2_sample-0
+  TERM rep pid 2799878 kh1_art_full_khr/seed-3_sample-0
+  TERM rep pid 2799881 kh1_art_full_khr/seed-4_sample-0
+  TERM rep pid 2799882 kh1_art_full_khr/seed-5_sample-0
+  TERM rep pid 2800616 fl_full_go_khr/seed-1_sample-0
+  TERM rep pid 2800617 fl_full_go_khr/seed-2_sample-0
+  TERM rep pid 2800621 fl_full_go_khr/seed-3_sample-0
+  TERM rep pid 2800622 fl_full_go_khr/seed-4_sample-0
+  TERM rep pid 2800624 fl_full_go_khr/seed-5_sample-0
+
+=== STEP 4: Q7 analysis ===
+  TERM Q7 pid 2782348
+
+=== VERIFY: anything of mine left? ===
+  STILL ALIVE pid 3033633 bash -c grep -q "^wrote " ~/parp14_f4_analysis/q7_faces.log 
+  STILL ALIVE pid 3033634 bash -c grep -q "^wrote " ~/parp14_f4_analysis/q7_faces.log 
+
+=== MACHINE AFTER ===
+ 17:10:52 up 55 days,  4:50,  1 user,  load average: 119.80, 154.46, 163.80
+
+=== Q7 output completeness ===
+  face_summary.csv EXISTS: 1 lines
+  q7 log sets seen: core_full_go core_wwe_full_go kh1_art_full kh1_wwe_full md1_md2 md2_art_full md2_md3 md2_wwe_full md3_art_full md3_wwe_full mka_full mka_wwe_full 

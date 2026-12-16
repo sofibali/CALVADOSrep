@@ -1,0 +1,24 @@
+set,n_rep,ns,ns_per_frame,n_frames,temp,ionic,k_harm,k_go,go_files,note,go_files
+core,0,,,,,,,,0,no rep dirs,0
+core_full_go,0,,,,,,,,0,no rep dirs,0
+core_wwe_full_go,0,,,,,,,,0,no rep dirs,0
+fl,0,,,,,,,,0,no rep dirs,0
+fl_go,0,,,,,,,,0,no rep dirs,0
+fl_optimized,0,,,,,,,,0,no rep dirs,0
+fl_wwe_full_go,0,,,,,,,,0,no rep dirs,0
+kh1_art_full,0,,,,,,,,0,no rep dirs,0
+kh1_wwe_full,0,,,,,,,,0,no rep dirs,0
+md,0,,,,,,,,0,no rep dirs,0
+md1_md2,0,,,,,,,,0,no rep dirs,0
+md2_art_full,0,,,,,,,,0,no rep dirs,0
+md2_md3,0,,,,,,,,0,no rep dirs,0
+md2_wwe_full,0,,,,,,,,0,no rep dirs,0
+md3_art_full,0,,,,,,,,0,no rep dirs,0
+md3_wwe_full,0,,,,,,,,0,no rep dirs,0
+md3art,0,,,,,,,,0,no rep dirs,0
+md_full,0,,,,,,,,0,no rep dirs,0
+mka,0,,,,,,,,0,no rep dirs,0
+mka_full,0,,,,,,,,0,no rep dirs,0
+mka_wwe_full,0,,,,,,,,0,no rep dirs,0
+noart,0,,,,,,,,0,no rep dirs,0
+norrm,0,,,,,,,,0,no rep dirs,0
