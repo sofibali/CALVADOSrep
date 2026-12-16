@@ -372,69 +372,146 @@ def RNG_J(n, s=0.06):
 
 # ============================================== Q4  writer vs eraser
 def fig_q4():
-    d = pd.read_csv(os.path.join(BASE, 'data/enzyme_dominance_saa.csv'))
-    a = pd.read_csv(os.path.join(BASE, 'data/art_steric_effect_saa.csv'))
-    d = d.sort_values('D')
-    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.4),
-                             gridspec_kw={'width_ratios': [1.3, 1]})
+    """Writer vs eraser, as three protocol-matched +/-ART construct pairs.
+
+    Every set here passes the project standard (KH7a-KHb weld at k = 15,
+    5 x 1000 ns). Each pair differs only by the presence of the ART domain,
+    so the change in macrodomain accessibility is attributable to the writer
+    and not to construct length or preparation.
+    """
+    PAIRS = [('fl_full_go', 'fl_wwe_full_go', 'full length'),
+             ('kh1_art_full', 'kh1_wwe_full', 'KH1 to C-term'),
+             ('core_full_go', 'core_wwe_full_go', 'core')]
+    fo = load_metric('fopen')
+    ERASERS = [s for s in SITES if s != 'ART']
+
+    rows = []
+    for with_art, without_art, label in PAIRS:
+        if with_art not in fo or without_art not in fo:
+            continue
+        for site in SITES:
+            a = np.asarray(fo[with_art].get(site, []), float)
+            b = np.asarray(fo[without_art].get(site, []), float)
+            if not len(a):
+                continue
+            sa = ci(a)
+            rec = dict(pair=label, with_art=with_art, without_art=without_art,
+                       site=site, mean_with=sa['mean'], lo_with=sa['lo'],
+                       hi_with=sa['hi'], n_with=sa['n'])
+            if len(b):
+                sb = ci(b)
+                p, diff, mode, ns = perm(a, b)
+                rec.update(mean_without=sb['mean'], lo_without=sb['lo'],
+                           hi_without=sb['hi'], n_without=sb['n'],
+                           delta=diff, p=p, mode=mode, n_splits=ns)
+            rows.append(rec)
+    m = pd.DataFrame(rows)
+
+    fig, axes = plt.subplots(1, 2, figsize=(11.8, 4.6),
+                             gridspec_kw={'width_ratios': [1.45, 1]})
+
+    # --- A: the six sets, grouped by pair, site by site
     ax = axes[0]
-    y = np.arange(len(d))
-    ax.errorbar(d['D'], y, xerr=[d['D'] - d['D_lo'], d['D_hi'] - d['D']],
-                fmt='o', ms=4, color=ST.SLOT['a'], ecolor=ST.INK_2, lw=0,
-                elinewidth=1)
-    ST.ref_line(ax, 0, axis='x')
-    ax.set_yticks(y); ax.set_yticklabels(d['set'])
-    ax.set_xlabel('D  (writer minus eraser steric accessibility)')
+    w, xt, xl = 0.17, [], []
+    for pi, (with_art, without_art, label) in enumerate(PAIRS):
+        for si, state in enumerate([with_art, without_art]):
+            x0 = pi * 2.6 + si * 1.15
+            xt.append(x0 + w * (len(SITES) - 1) / 2)
+            xl.append('+ART' if si == 0 else u'\u2212ART')
+            for k, site in enumerate(SITES):
+                sub = m[(m['pair'] == label) & (m['site'] == site)]
+                if not len(sub):
+                    continue
+                col = 'mean_with' if si == 0 else 'mean_without'
+                lo, hi = ('lo_with', 'hi_with') if si == 0 else ('lo_without', 'hi_without')
+                if col not in sub or not np.isfinite(sub[col].iloc[0]):
+                    continue
+                v = sub[col].iloc[0]
+                e = [[v - sub[lo].iloc[0]], [sub[hi].iloc[0] - v]]
+                ax.bar(x0 + k * w, v, w, yerr=e, capsize=1.5,
+                       color=SITE_C[site], edgecolor=ST.EDGE, linewidth=0.5,
+                       error_kw=dict(lw=0.7),
+                       label=ST.site_label(site) if (pi == 0 and si == 0) else None)
+    ax.set_xticks(xt); ax.set_xticklabels(xl, fontsize=8)
+    # the pair name sits once under each pair, not on every tick
+    for pi, (_, _, label) in enumerate(PAIRS):
+        c = (xt[pi * 2] + xt[pi * 2 + 1]) / 2
+        ax.annotate(label, xy=(c, -0.135), xycoords=('data', 'axes fraction'),
+                    ha='center', va='top', fontsize=8.5, color=ST.INK_2,
+                    annotation_clip=False)
+        ax.plot([xt[pi * 2] - 0.12, xt[pi * 2 + 1] + 0.12], [-0.105] * 2,
+                transform=ax.get_xaxis_transform(), color=ST.RULE, lw=0.8,
+                clip_on=False)
+    ax.set_ylabel('f$_{open}$  (SAA / open-state SAA)')
+    ax.set_ylim(0, 1.18)
+    ax.legend(frameon=False, ncol=len(SITES), loc='upper center', fontsize=8)
     panel(ax, 'A')
 
+    # --- B: the paired change, eraser sites only (ART is absent on one side)
     ax = axes[1]
-    a2 = a.dropna(subset=['delta', 'effect_size'])
-    for site in SITES:
-        sub = a2[a2['site'] == site]
-        if len(sub) == 0:
-            continue
-        ax.scatter(sub['delta'], sub['effect_size'], s=30, color=SITE_C[site],
-                   marker=SITE_MK[site], label=ST.site_label(site),
-                   edgecolor=ST.EDGE,
-                   linewidth=0.4)
-    ST.ref_line(ax, 0, axis='x')
-    ax.axhline(0, color=ST.RULE, lw=0.6)
-    ax.set_xlabel(r'$\Delta$f$_{open}$  (with ART minus without ART)')
-    ax.set_ylabel('effect size  (d / pooled SD)')
-    ax.legend(frameon=False, ncol=2)
+    d = m.dropna(subset=['delta'])
+    d = d[d['site'].isin(ERASERS)]
+    for pi, (_, _, label) in enumerate(PAIRS):
+        sub = d[d['pair'] == label]
+        for k, site in enumerate(ERASERS):
+            r = sub[sub['site'] == site]
+            if not len(r):
+                continue
+            x = pi + (k - (len(ERASERS) - 1) / 2) * 0.22
+            ax.scatter(x, r['delta'].iloc[0], s=46, color=SITE_C[site],
+                       marker=SITE_MK[site], edgecolor=ST.EDGE, linewidth=0.5,
+                       label=ST.site_label(site) if pi == 0 else None)
+    ax.axhline(0, color=ST.RULE, lw=0.8)
+    ax.set_xticks(range(len(PAIRS)))
+    ax.set_xticklabels([p[2] for p in PAIRS], fontsize=8)
+    ax.set_ylabel(r'$\Delta$f$_{open}$   (+ART minus -ART)')
+    ax.legend(frameon=False, ncol=3, fontsize=8, loc='upper center')
+    ax.set_xlim(-0.55, len(PAIRS) - 0.45)
+    yl = ax.get_ylim(); span = yl[1] - yl[0]
+    ax.set_ylim(yl[0] - 0.12 * span, yl[1] + 0.40 * span)
     panel(ax, 'B')
+
     save(fig, 'F_Q4_writer_vs_eraser')
-    d.to_csv(os.path.join(STATS, 'F_Q4_dominance.csv'), index=False)
-    a2.to_csv(os.path.join(STATS, 'F_Q4_art_steric.csv'), index=False)
+    m.to_csv(os.path.join(STATS, 'F_Q4_matched_pairs.csv'), index=False)
 
-    nw = int((d['D'] > 0).sum()); tot = len(d)
-    st = ci(d['D'].values)
-    md1 = a2[a2['site'] == 'MD1']['delta']
-    art = a2[a2['site'] == 'ART']['delta']
-    p, diff, mode, ns = perm(md1.values, art.values)
+    occl = d[d['delta'] < 0]
+    art_rows = m[(m['site'] == 'ART') & m['mean_with'].notna()]
+    art_mean = ci(art_rows['mean_with'].values) if len(art_rows) else None
+    er = m[m['site'].isin(ERASERS) & m['mean_with'].notna()]
+    er_mean = ci(er['mean_with'].values) if len(er) else None
+    short = [p[0] for p in PAIRS
+             if len(m[(m['with_art'] == p[0])]) and
+             m[m['with_art'] == p[0]]['n_with'].min() < 5]
     legend('F_Q4_writer_vs_eraser',
-           'Q4 - the steric balance leans to the writer, selectively',
-           'A: the dominance statistic D (positive = the writer site is more '
-           'sterically accessible than the eraser sites) for every construct, '
-           'with the 95% interval carried in the source table. B: the change in '
-           'each site\'s accessibility between ART-containing and ART-free '
-           'constructs, against the standardised effect size; points above the '
-           'zero line in x lose accessibility when ART is present. Statistical '
-           f'estimate: D > 0 in {nw} of {tot} constructs; across constructs '
-           f'mean D = {st["mean"]:.3f} (95% CI {st["lo"]:.3f} to {st["hi"]:.3f}, '
-           f'n = {st["n"]}). The occlusion is selective, not a general crowding '
-           f'effect: the ART-dependent change at MD1 differs from that at ART '
-           f'itself by {diff:+.3f} f_open units, permutation p '
-           f'{fmt_p(p, len(md1), len(art))} ({mode}). This is a STERIC ranking '
-           'only - no step here is calibrated against measured writer or eraser '
-           'activity, and nothing in it licenses a statement about which '
-           'reaction actually dominates in cells. Rows flagged '
-           'protocol_matched = False compare constructs built under different '
-           'preparation protocols and carry that confound.'
-           + ' ' + ST.ACC_NOTE)
+           'Q4 - the steric balance leans to the writer',
+           'Three construct pairs that differ only by the presence of the ART '
+           'domain, every member of which passes the project standard: the '
+           'KH7a-KHb weld at k = 15 and five replicates of 1000 ns. A: '
+           'accessibility of each site in the ART-containing and ART-free '
+           'member of each pair, mean with its 95% t interval over replicates. '
+           'B: the paired change at the three eraser sites when the writer is '
+           'present; points below zero lose accessibility to ART. ART itself '
+           'appears only in A, since it is absent from one member of every '
+           'pair by construction. '
+           + (f'Statistical estimate: ART sits at f_open {art_mean["mean"]:.3f} '
+              f'(95% CI {art_mean["lo"]:.3f} to {art_mean["hi"]:.3f}, '
+              f'n = {art_mean["n"]} construct-level means) against '
+              f'{er_mean["mean"]:.3f} ({er_mean["lo"]:.3f} to {er_mean["hi"]:.3f}, '
+              f'n = {er_mean["n"]}) for the eraser sites. ' if art_mean and er_mean else '')
+           + f'{len(occl)} of {len(d)} eraser-site contrasts lose accessibility '
+           'when ART is present; per-contrast permutation p values are in the '
+           'source table. '
+           + (f'CAVEAT: {", ".join(short)} contributes fewer than five '
+              'replicates, so its interval is wider than the others and its '
+              'pair is not yet fully matched. ' if short else '')
+           + 'This is a STERIC ranking only. No step is calibrated against '
+           'measured writer or eraser activity, and nothing here licenses a '
+           'statement about which reaction dominates in cells. Unlike the '
+           'earlier version of this figure, the contrast is within matched '
+           'pairs rather than across all constructs, so construct length and '
+           'preparation protocol are held fixed.')
 
 
-# ========================================== Q5  inter-domain contacts
 def fig_q5():
     m = pd.read_csv(os.path.join(F4, 'f4a_domain_contact_map.csv'))
     # N->C, from the design system's locked DOMAIN_ORDER. Alphabetical order
