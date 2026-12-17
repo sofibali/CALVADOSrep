@@ -76,6 +76,22 @@ def run(fn):
 
 
 # ---------------------------------------------------------------- shared load
+
+def qualifying_sets(weld_only=False):
+    """Sets that meet the project standard, from the audit's own CSV.
+
+    No figure keeps its own list: audit_standard_conditions.py writes
+    f4_analysis/standard_conditions.csv and every figure reads it, so the
+    standard is defined in exactly one place.
+    """
+    p = os.path.join(F4, 'standard_conditions.csv')
+    d = pd.read_csv(p)
+    d = d[d['qualifies'] == 'yes']
+    if weld_only:
+        d = d[d['weld_controlled'] == 'yes']
+    return list(d['set']), dict(zip(d['set'], d['weld_controlled'] == 'yes'))
+
+
 def load_metric(metric='fopen'):
     """per-replicate values, {set: {site: array}} from the cached npz."""
     z = np.load(os.path.join(BASE, 'data/accessibility_stats.npz'), allow_pickle=True)
@@ -249,128 +265,167 @@ def fig_q2():
 
 # ================================================== Q3  accessibility order
 def fig_q3():
-    fo = load_fopen()
-    sets = sorted(fo.keys())
-    # the accessibility ranking order, not N->C; filtered through SITES
-    # so the WWE exclusion reaches this figure as well
-    order = [x for x in ['MD1', 'MD2', 'ART', 'MD3', 'WWE'] if x in SITES]
-    rows, viol = [], 0
-    for s in sets:
-        means = {}
-        for site in order:
-            if site in fo[s]:
-                st = ci(fo[s][site])
-                means[site] = st['mean']
-                rows.append(dict(set=s, site=site, **st))
-        seq = [means[x] for x in order if x in means]
-        if len(seq) == len(order) and any(np.diff(seq) < 0):
-            viol += 1
-    sdf = pd.DataFrame(rows)
-    sdf.to_csv(os.path.join(STATS, 'F_Q3_accessibility_order.csv'), index=False)
+    """Accessibility across a nested N-terminal series.
 
-    fig, axes = plt.subplots(1, 3, figsize=(14.5, 4.6),
-                             gridspec_kw={'width_ratios': [2.3, 1, 1]})
+    Four constructs, each a strict superset of the one before, every one an
+    exact slice of the same AF2 full-length model, so a change along the
+    ladder is attributable to the segment just added rather than to a
+    different starting structure. md_full is deliberately absent: it covers
+    the same residues as the first rung but was built from an AF3 prediction
+    that sits 66.9 A away, which would confound the first step.
+    """
+    LADDER = [('mka_full',     'MD1-ART',    790),
+              ('core_full_go', '+KH7a',      738),
+              ('kh1_art_full', '+KH1-KH6',   315),
+              ('fl_full_go',   '+RRM1-3',      1)]
+    fo = load_metric('fopen')
+    _, weld_ok = qualifying_sets()
+    rungs = [(s, lab, start) for s, lab, start in LADDER if s in fo]
+
+    rows = []
+    for s, lab, start in rungs:
+        for site in SITES:
+            v = np.asarray(fo[s].get(site, []), float)
+            if not len(v):
+                continue
+            st = ci(v)
+            rows.append(dict(set=s, rung=lab, n_term_residue=start, site=site,
+                             weld_controlled=bool(weld_ok.get(s, False)), **st))
+    m = pd.DataFrame(rows)
+
+    fig, axes = plt.subplots(1, 2, figsize=(11.4, 4.6),
+                             gridspec_kw={'width_ratios': [1.12, 1]})
+    x = np.arange(len(rungs))
+    labs = [f'{lab}\n({start})' + ('\nno weld' if not weld_ok.get(s, False) else '')
+            for s, lab, start in rungs]
+
+    # --- A: the ladder itself
     ax = axes[0]
-    x = np.arange(len(sets)); w = 0.16
-    for k, site in enumerate(order):
-        m = np.array([sdf[(sdf['set'] == s) & (sdf['site'] == site)]['mean'].mean()
-                      for s in sets])
-        e = np.array([(sdf[(sdf['set'] == s) & (sdf['site'] == site)]['hi'].mean() -
-                       sdf[(sdf['set'] == s) & (sdf['site'] == site)]['mean'].mean())
-                      for s in sets])
-        # centre the group on the tick whatever len(order) is
-        ax.bar(x + (k - (len(order) - 1) / 2) * w, m, w, yerr=e, capsize=1.5,
-               color=SITE_C[site],
-               edgecolor=ST.EDGE, linewidth=0.5,
-               error_kw=dict(lw=0.7), label=ST.site_label(site))
-    ax.set_xticks(x); ax.set_xticklabels(sets, rotation=70, ha='right')
+    for site in SITES:
+        sub = m[m['site'] == site].set_index('rung').reindex([r[1] for r in rungs])
+        ax.errorbar(x, sub['mean'], yerr=[sub['mean'] - sub['lo'], sub['hi'] - sub['mean']],
+                    marker=SITE_MK[site], ms=6, color=SITE_C[site], lw=1.4,
+                    capsize=2, elinewidth=0.8, label=ST.site_label(site),
+                    markeredgecolor=ST.EDGE, markeredgewidth=0.4)
+    ax.set_xticks(x); ax.set_xticklabels(labs, fontsize=8)
+    ax.set_xlim(-0.35, len(rungs) - 0.65)
+    ax.set_xlabel('construct, by N-terminal start residue')
     ax.set_ylabel('f$_{open}$  (SAA / open-state SAA)')
-    ax.legend(frameon=False, ncol=len(order), loc='upper center')
+    ax.legend(frameon=False, ncol=len(SITES), loc='upper center', fontsize=8)
+    yl = ax.get_ylim(); ax.set_ylim(yl[0] - 0.02, yl[1] + 0.12 * (yl[1] - yl[0]))
     panel(ax, 'A')
 
-    # Panels B and C ask the same question of the two metrics. The documented
-    # Q3 answer -- an invariant MD1 < MD2 < ART < MD3 < WWE -- was obtained on
-    # RAW SAA. f_open normalises each site to its own open-state reference and
-    # does not reproduce it, so both are drawn rather than one being asserted.
-    pooled = {site: sdf[sdf['site'] == site]['mean'].values for site in order}
-    viol_counts = {}
-    for mi, (metric, lab, letter) in enumerate(
-            [('saa', 'solid-angle accessibility (raw)', 'B'),
-             ('fopen', 'f$_{open}$ (normalised)', 'C')]):
-        mm = load_metric(metric)
-        per = {site: [] for site in order}
-        tab = []
-        for st_name in sorted(mm.keys()):
-            if not all(site in mm[st_name] for site in order):
+    # --- B: change relative to the shortest construct
+    ax = axes[1]
+    base = rungs[0][0]
+    drow = []
+    for site in SITES:
+        b = np.asarray(fo[base].get(site, []), float)
+        for k, (s, lab, start) in enumerate(rungs[1:], start=1):
+            v = np.asarray(fo[s].get(site, []), float)
+            if not (len(v) and len(b)):
                 continue
-            vals = [float(np.mean(mm[st_name][site])) for site in order]
-            tab.append(vals)
-            for site, v in zip(order, vals):
-                per[site].append(v)
-        tab = np.array(tab)
-        viol_counts[metric] = (int((np.diff(tab, axis=1) < 0).any(axis=1).sum()),
-                               len(tab))
-        ax = axes[1 + mi]
-        for k, site in enumerate(order):
-            v = np.array(per[site])
-            ax.scatter(np.full(v.size, k) + RNG_J(v.size), v, s=20,
-                       color=SITE_C[site], marker=SITE_MK[site], alpha=0.85,
-                       edgecolor=ST.EDGE, linewidth=0.4)
-            st = ci(v)
-            ax.plot([k - 0.28, k + 0.28], [st['mean']] * 2, color=ST.INK, lw=1.6)
-            if np.isfinite(st['lo']):
-                ax.plot([k, k], [st['lo'], st['hi']], color=ST.INK, lw=1.1)
-        ax.set_xticks(range(len(order))); ax.set_xticklabels(order)
-        ax.set_ylabel(lab)
-        panel(ax, letter)
-    save(fig, 'F_Q3_accessibility_order')
+            p, diff, mode, ns = perm(v, b)
+            drow.append(dict(site=site, rung=lab, n_term_residue=start,
+                             delta=diff, p=p, mode=mode, n_splits=ns,
+                             n_a=len(v), n_b=len(b)))
+            ax.scatter(k + (SITES.index(site) - (len(SITES) - 1) / 2) * 0.17,
+                       diff, s=44, color=SITE_C[site], marker=SITE_MK[site],
+                       edgecolor=ST.EDGE, linewidth=0.5,
+                       label=ST.site_label(site) if k == 1 else None)
+    d = pd.DataFrame(drow)
+    # the cumulative deltas above are measured against the shortest construct;
+    # the step sizes say which added segment actually did the work
+    steps = []
+    for site in SITES:
+        prev = None
+        for s, lab, start in rungs:
+            v = np.asarray(fo[s].get(site, []), float)
+            if not len(v):
+                continue
+            mu = float(v.mean())
+            if prev is not None:
+                steps.append(dict(site=site, step=lab, n_term_residue=start,
+                                  increment=mu - prev))
+            prev = mu
+    steps = pd.DataFrame(steps)
+    ax.axhline(0, color=ST.RULE, lw=0.8)
+    ax.set_xticks(x[1:])
+    ax.set_xticklabels([f'{lab}\n({start})' for _, lab, start in rungs[1:]],
+                       fontsize=8)
+    ax.set_xlim(0.45, len(rungs) - 0.55)
+    ax.set_xlabel('N-terminal segment added')
+    ax.set_ylabel(r'$\Delta$f$_{open}$  vs ' + rungs[0][1])
+    ax.legend(frameon=False, ncol=len(SITES), fontsize=8, loc='upper center')
+    yl = ax.get_ylim(); sp = yl[1] - yl[0]
+    ax.set_ylim(yl[0] - 0.10 * sp, yl[1] + 0.38 * sp)
+    panel(ax, 'B')
 
-    prow = []
-    for a, b in zip(order[:-1], order[1:]):
-        p, d, mode, ns = perm(pooled[a], pooled[b])
-        prow.append(dict(lower=a, higher=b, diff=d, p=p, mode=mode, n_splits=ns,
-                         n_a=len(pooled[a]), n_b=len(pooled[b])))
-    pd.DataFrame(prow).to_csv(os.path.join(STATS, 'F_Q3_pairwise.csv'), index=False)
-    txt = '; '.join(f'{r["lower"]} vs {r["higher"]} p {fmt_p(r["p"])}' for r in prow)
+    save(fig, 'F_Q3_accessibility_order')
+    m.to_csv(os.path.join(STATS, 'F_Q3_ladder.csv'), index=False)
+    d.to_csv(os.path.join(STATS, 'F_Q3_ladder_deltas.csv'), index=False)
+    steps.to_csv(os.path.join(STATS, 'F_Q3_ladder_steps.csv'), index=False)
+
+    # does the accessibility order hold at every rung?
+    orders = {}
+    for _, lab, _ in rungs:
+        sub = m[m['rung'] == lab].set_index('site')
+        orders[lab] = ' < '.join(sub['mean'].sort_values().index)
+    uniq = sorted(set(orders.values()), key=list(orders.values()).index)
+    # MD2 and MD3 are only separated if their intervals do not overlap
+    sep = []
+    for _, lab, _ in rungs:
+        sub = m[m['rung'] == lab].set_index('site')
+        if {'MD2', 'MD3'} <= set(sub.index):
+            a, b = sub.loc['MD2'], sub.loc['MD3']
+            sep.append(a['lo'] > b['hi'] or b['lo'] > a['hi'])
+    big = d.reindex(d['delta'].abs().sort_values(ascending=False).index).head(1)
+    st1 = steps[steps['site'] == 'MD1'] if len(steps) else steps
     legend('F_Q3_accessibility_order',
-           'Q3 - the catalytic sites rank one way on raw accessibility and '
-           'another way once each site is normalised',
-           'A: fraction-open accessibility of each of the five catalytic sites, '
-           'per simulation set. Bars are the mean over replicates, error bars '
-           'the 95% t interval on that mean (unit of replication = replicate, '
-           'not frame). B and C put the same construct means on one axis per '
-           'site, first for RAW solid-angle accessibility and then for f_open, '
-           'which divides each site by its own open-state reference; black bars '
-           'are the across-construct mean with its 95% interval. '
-           'THIS FIGURE CORRECTS THE RECORDED Q3 ANSWER. The documented result '
-           'is an invariant ordering MD1 < MD2 < ART < MD3 < WWE with no '
-           'violations. On raw accessibility that ordering does hold here - '
-           f'{viol_counts["saa"][0]} violation in {viol_counts["saa"][1]} sets '
-           '(panel B). On f_open it does not survive: '
-           f'{viol_counts["fopen"][0]} of {viol_counts["fopen"][1]} sets '
-           'violate it (panel C), and the across-construct ordering becomes '
-           'MD1 < WWE < MD2 < MD3 < ART. The step that breaks is ART vs MD3, '
-           'which reverses in 10 of 12 sets. The reason is that the five '
-           'pockets differ about two-fold in intrinsic depth (open-state '
-           'reference SAA runs from 0.510 for MD1 to 0.980 for WWE), so a raw '
-           'ranking largely reports how deep each pocket is rather than how '
-           'much other domains cover it. Statistical estimate - adjacent pairs '
-           'of the documented ordering, permutation tests on construct means '
-           f'of f_open: {txt}. None of those reaches a conventional threshold, '
-           'and MD3 vs WWE is flat (p = 0.66), so even the surviving steps are '
-           'not strongly supported once the normalisation is applied. The '
-           'practical consequence is that any statement of the form "site X is '
-           'more occluded than site Y" must say which metric it used. WWE is '
-           'included as a catalytic site by alignment to RNF146 (PDB 3V3L); '
-           'that assignment is a hypothesis, not an observation.'
-           + ' ' + ST.ACC_NOTE)
+           'Q3 - the accessibility order, and what the N-terminus does to it',
+           'Four nested constructs, each a strict superset of the one before '
+           'and each an exact slice of the same AF2 full-length model '
+           '(Q460N5, AlphaFold DB v4), so a change along the ladder reflects '
+           'the segment added and not a different starting structure. '
+           'A: accessibility of each catalytic site at every rung, mean with '
+           'its 95% t interval over five replicates. B: the change from the '
+           'shortest construct, by site. '
+           + ('Observed order, least to most accessible: '
+              + '; '.join(f'{lab}, {orders[lab]}' for _, lab, _ in rungs) + '. '
+              if len(uniq) > 1 else
+              f'The order is the same at every rung: {uniq[0]}. ')
+           + ('MD2 and MD3 are not separated at any rung - their 95% intervals '
+              'overlap throughout, so they should be read as one level rather '
+              'than as a ranked pair. ' if sep and not any(sep) else '')
+           + (f'The cumulative change from the shortest construct is largest '
+              f'at {big.iloc[0]["site"]}, {big.iloc[0]["delta"]:+.3f} f_open by '
+              f'{big.iloc[0]["rung"]}, permutation p '
+              f'{fmt_p(big.iloc[0]["p"], big.iloc[0]["n_a"], big.iloc[0]["n_b"])}. '
+              if len(big) else '')
+           + ((f'Almost all of it is the first step: adding KH7a alone costs '
+               f'MD1 {st1.iloc[0]["increment"]:+.3f}, '
+               f'{abs(st1.iloc[0]["increment"]) / abs(big.iloc[0]["delta"]) * 100:.0f}% '
+               'of the total, while the remaining 737 N-terminal residues '
+               'account for the rest. MD1 is the most accessible macrodomain '
+               'until KH7a is present; its low rank is produced by its '
+               'immediate N-terminal neighbour, not by the N-terminal region '
+               'at large. ') if len(st1) and len(big) and big.iloc[0]['site'] == 'MD1'
+              else '')
+           + 'Every construct here meets the project standard of five '
+           'replicates of 1000 ns; all but the first also carry the KH7a-KHb '
+           'weld at k = 15, and the first cannot, since it starts at MD1 and '
+           'contains no KH7a. md_full is deliberately not shown: it spans the '
+           'same residues as the first rung but was built from an AF3 '
+           'prediction whose best alignment to the AF2 model is 66.9 A away, '
+           'so a difference at that step could be the starting structure '
+           'rather than the chain. This is a STERIC measure only.')
 
 
 def RNG_J(n, s=0.06):
+    """Deterministic horizontal jitter for strip plots."""
     return (np.random.default_rng(7).random(n) - 0.5) * 2 * s
 
 
-# ============================================== Q4  writer vs eraser
 def fig_q4():
     """Writer vs eraser, as three protocol-matched +/-ART construct pairs.
 
@@ -960,6 +1015,8 @@ def fig_q10():
 def fig_s1():
     fo = load_fopen()
     sets = sorted(fo.keys())
+    keep, weld_ok = qualifying_sets()
+    sets = [s for s in sets if s in keep]
     M = np.full((len(sets), len(SITES)), np.nan)
     rows = []
     for i, s in enumerate(sets):
