@@ -105,41 +105,39 @@ DOMAINS_FL = {
     'KHb-KH8': (1389, 1533), 'WWE': (1534, 1602), 'ART': (1603, 1801),
 }
 
-# 11 grouped domain units used to define constructs (lowercase FL ranges)
-DOMAIN_UNITS = {
-    'rrm1':    (1, 145),    'rrm2':    (146, 224), 'rrm3':    (225, 314),
-    'kh1-kh6': (315, 737),  'kh7a':    (738, 789),
-    'md1l1':   (790, 1004), 'md2':     (1004, 1193), 'md3':   (1207, 1388),
-    'khb-kh8': (1389, 1533), 'wwe':    (1534, 1602), 'art':   (1603, 1801),
-}
+# 11 grouped domain units used to define constructs (lowercase FL ranges).
+# Read from sim_registry, not duplicated: the literal this replaces named the
+# first macrodomain unit 'md1l1' while the registry calls it 'md1', so the
+# full-length identity test in _map_fl_to_construct() -- which compares a set's
+# units against set(DOMAIN_UNITS) -- could never match a registry-defined
+# full-length set.
+DOMAIN_UNITS = dict(reg.DOMAIN_UNITS)
 
-# Which units are in each named construct
-CONSTRUCT_UNITS = {
-    'fl':           list(DOMAIN_UNITS.keys()),
-    'fl_optimized': list(DOMAIN_UNITS.keys()),
-    'md':           ['md1l1', 'md2', 'md3'],
-    'core':         ['kh7a', 'md1l1', 'md2', 'md3', 'khb-kh8', 'wwe', 'art'],
-    'mka':          ['md1l1', 'md2', 'md3', 'khb-kh8', 'wwe', 'art'],
-    'norrm':        ['kh1-kh6', 'kh7a', 'md1l1', 'md2', 'md3', 'khb-kh8',
-                     'wwe', 'art'],
-    'noart':        ['kh1-kh6', 'kh7a', 'md1l1', 'md2', 'md3', 'khb-kh8',
-                     'wwe'],
-    'md3art':       ['md3', 'khb-kh8', 'wwe', 'art'],
-}
+# Legacy spelling, normalised on the way in rather than added as a key: an
+# extra key changes len(DOMAIN_UNITS) and silently breaks that same test.
+_UNIT_ALIASES = {'md1l1': 'md1'}
+
+
+def _norm_units(names):
+    return [_UNIT_ALIASES.get(n, n) for n in names]
+
+# Which units are in each named construct -- from sim_registry. The literal
+# this replaces listed eight legacy sets and none of the _full / _go family,
+# so get_construct_domain_ranges() returned {} for every set in the current
+# campaign and clustering died with "need at least 2 domains, got []".
+CONSTRUCT_UNITS = {k: _norm_units(v['units']) for k, v in reg.SETS.items()}
 
 # Contiguous constructs: built from a single uninterrupted FL span (NO inter-domain
 # residues deleted), so FL->local is one offset (local = FL - (fl_lo - 1)). Unlike the
 # unit-concatenated constructs above, these keep inter-domain linkers (e.g. md_full
 # spans FL 790-1388 incl. the 1194-1206 MD2-MD3 linker the old `md` set dropped).
-CONTIGUOUS_CONSTRUCTS = {
-    'md_full': (790, 1388),
-}
+CONTIGUOUS_CONSTRUCTS = dict(reg.CONTIGUOUS_FL_RANGE)
 
 # Map UI domain names (uppercase from --domains arg) → unit key
 DOMAIN_TO_UNIT = {
     'RRM1': 'rrm1', 'RRM2': 'rrm2', 'RRM3': 'rrm3',
     'KH1-KH6': 'kh1-kh6', 'KH7a': 'kh7a',
-    'MD1L1': 'md1l1', 'MD2': 'md2', 'MD3': 'md3',
+    'MD1L1': 'md1', 'MD2': 'md2', 'MD3': 'md3',
     'KHb-KH8': 'khb-kh8', 'WWE': 'wwe', 'ART': 'art',
 }
 
@@ -184,6 +182,39 @@ def register_sim_folder(path, units=None):
 SEEDS = range(1, 6)
 SAMPLES = range(0, 5)
 SKIP_FRAMES = 50
+
+
+def production_dcd(sim_dir):
+    """The production trajectory of a replicate directory, or None.
+
+    A run that was restarted leaves a 'backup_<sysname>_<timestamp>.dcd'
+    fragment beside the real trajectory. The previous code here tried a
+    hardcoded list of sysnames and fell back to an UNSORTED glob()[0], so for
+    any set whose sysname was not on that list -- fl_full_go, kh1_art_full,
+    core_full_go, every *_khr set -- it could silently featurize the restart
+    fragment instead of the run. All five fl_full_go replicates have such a
+    backup file.
+    """
+    cands = [p for p in sorted(sim_dir.glob('*.dcd'))
+             if not p.name.startswith('backup')]
+    return cands[0] if cands else None
+
+
+def equilibration_skip(sim_dir, default=SKIP_FRAMES):
+    """Frames to discard at the head of a run, per the campaign policy.
+
+    traj_std owns the policy (20 ns for a single chain, 350 ns for a docked
+    complex) and reads the frame spacing from the replicate's own config.yaml.
+    The flat SKIP_FRAMES = 50 this replaces was 0.5 ns on these runs.
+    """
+    try:
+        import traj_std as _T
+        ns_f = _T.ns_per_frame(str(sim_dir))
+        if not ns_f:
+            return default
+        return int(round(_T.EQ_NS[_T.family(str(sim_dir))] / ns_f))
+    except Exception:
+        return default
 
 # Cache: set_key -> replicate dirs discovered by _flat_replicate_dirs() below.
 _FLAT_DIRS_CACHE = {}
@@ -246,6 +277,15 @@ def get_construct_domain_ranges(set_key, requested_domains):
         return {d: DOMAINS_FL[d] for d in requested_domains
                 if d in DOMAINS_FL}
 
+    # Any other construct carrying the COMPLETE unit list is full-length and
+    # simulated in FL numbering (fl_go, fl_full_go, fl_full_go_khr), so it
+    # takes the same identity path -- before the contiguous-span branch below,
+    # which would otherwise hand back unit spans instead of folded extents.
+    _u = CONSTRUCT_UNITS.get(set_key)
+    if _u and set(_u) == set(DOMAIN_UNITS.keys()):
+        return {d: DOMAINS_FL[d] for d in requested_domains
+                if d in DOMAINS_FL}
+
     # Fragment: read metadata.json
     if set_key.startswith('frag_'):
         frag_name = set_key[5:]
@@ -301,6 +341,7 @@ def get_construct_domain_ranges(set_key, requested_domains):
 
 
 def _map_fl_to_construct(units, requested_domains):
+    units = _norm_units(units)
     """Build FL→construct residue map and return construct-local ranges for
     requested domains that have any overlap with the construct."""
     # Full-length (all 11 units, e.g. a --sim-folder-registered full-length
@@ -377,26 +418,13 @@ def extract_features_one_replicate(args):
       'feature_names': list of feature labels
     """
     (set_key, seed, sample, domains, add_rg,
-     features_mode, ca_stride) = args
+     features_mode, ca_stride) = args[:7]
+    frame_stride = args[7] if len(args) > 7 else 1
     import MDAnalysis as mda
 
     sim_dir = resolve_sim_dir(set_key, seed, sample)
     pdb = resolve_topology_pdb(sim_dir)
-    # CALVADOS uses sysname as DCD filename — try a few possibilities
-    candidate_dcds = [
-        sim_dir / 'parp14.dcd',
-        sim_dir / 'parp14_macrodomains.dcd',
-        sim_dir / 'parp14_core.dcd',
-        sim_dir / 'parp14_mka.dcd',
-        sim_dir / 'parp14_norrm.dcd',
-        sim_dir / 'parp14_noart.dcd',
-        sim_dir / 'parp14_md3art.dcd',
-    ]
-    dcd = next((p for p in candidate_dcds if p.is_file()), None)
-    if dcd is None:
-        # Fall back: any .dcd in the directory
-        dcds = list(sim_dir.glob('*.dcd'))
-        dcd = dcds[0] if dcds else None
+    dcd = production_dcd(sim_dir)
     if not pdb.is_file() or dcd is None:
         return None
 
@@ -406,6 +434,11 @@ def extract_features_one_replicate(args):
         return None
 
     u = mda.Universe(str(pdb), str(dcd))
+    # Head of the run discarded per the campaign policy, and an optional
+    # frame stride so a 100k-frame run does not outweigh a short one purely
+    # by frame count. Both were previously fixed: every frame after a flat 50.
+    _skip = equilibration_skip(sim_dir)
+    _stride = max(1, int(frame_stride))
     ags = {}
     for dn, (ds, de) in construct_ranges.items():
         ag = u.select_atoms(f'resid {ds}:{de}')
@@ -445,7 +478,7 @@ def extract_features_one_replicate(args):
             names += [f'rg_{d}' for d in domain_list]
         feature_names = names
 
-        for frame_idx, ts in enumerate(u.trajectory[SKIP_FRAMES:]):
+        for frame_idx, ts in enumerate(u.trajectory[_skip::_stride]):
             row = []
             # Cache positions per domain (in nm)
             pos_cache = {d: ca_sel[d][0].positions / 10.0
@@ -464,7 +497,7 @@ def extract_features_one_replicate(args):
                         np.sum((p - com) ** 2, axis=1))))
                     row.append(rg)
             rows.append(row)
-            metadata.append((seed, sample, frame_idx + SKIP_FRAMES))
+            metadata.append((seed, sample, _skip + frame_idx * _stride))
     elif features_mode == 'torsion':
         # CA pseudo-dihedral angles between 4 consecutive CAs.
         # For N residues in the domain, we get N-3 dihedrals.
@@ -480,7 +513,7 @@ def extract_features_one_replicate(args):
             names += [f'rg_{d}' for d in domain_list]
         feature_names = names
 
-        for frame_idx, ts in enumerate(u.trajectory[SKIP_FRAMES:]):
+        for frame_idx, ts in enumerate(u.trajectory[_skip::_stride]):
             row = []
             for d in domain_list:
                 pos = ags[d].positions / 10.0  # nm
@@ -511,7 +544,7 @@ def extract_features_one_replicate(args):
                         np.sum((p - com) ** 2, axis=1))))
                     row.append(rg)
             rows.append(row)
-            metadata.append((seed, sample, frame_idx + SKIP_FRAMES))
+            metadata.append((seed, sample, _skip + frame_idx * _stride))
 
     elif features_mode == 'linker_ca':
         # Positions of all CA atoms that are NOT inside any restraint
@@ -557,7 +590,7 @@ def extract_features_one_replicate(args):
             names += [f'rg_{d}' for d in domain_list]
         feature_names = names
 
-        for frame_idx, ts in enumerate(u.trajectory[SKIP_FRAMES:]):
+        for frame_idx, ts in enumerate(u.trajectory[_skip::_stride]):
             row = []
             pos = all_ca.positions / 10.0  # nm
             chain_com = pos.mean(axis=0)
@@ -572,7 +605,7 @@ def extract_features_one_replicate(args):
                         np.sum((p - com) ** 2, axis=1))))
                     row.append(rg)
             rows.append(row)
-            metadata.append((seed, sample, frame_idx + SKIP_FRAMES))
+            metadata.append((seed, sample, _skip + frame_idx * _stride))
 
     elif features_mode == 'orient':
         # Inter-domain relative orientations.
@@ -589,7 +622,7 @@ def extract_features_one_replicate(args):
             names += [f'rg_{d}' for d in domain_list]
         feature_names = names
 
-        for frame_idx, ts in enumerate(u.trajectory[SKIP_FRAMES:]):
+        for frame_idx, ts in enumerate(u.trajectory[_skip::_stride]):
             row = []
             # Per-domain principal axes
             R_per = {}
@@ -613,7 +646,7 @@ def extract_features_one_replicate(args):
                         np.sum((p - com) ** 2, axis=1))))
                     row.append(rg)
             rows.append(row)
-            metadata.append((seed, sample, frame_idx + SKIP_FRAMES))
+            metadata.append((seed, sample, _skip + frame_idx * _stride))
 
     elif features_mode == 'pose':
         # Robust rigid-body RELATIVE POSE per domain pair -- captures BOTH where
@@ -641,7 +674,7 @@ def extract_features_one_replicate(args):
             names += [f'pos_{a}_{b}_{c}' for c in 'xyz']
             names += [f'rot_{a}_{b}_{i}{j}' for i in range(3) for j in range(3)]
         feature_names = names
-        for frame_idx, ts in enumerate(u.trajectory[SKIP_FRAMES:]):
+        for frame_idx, ts in enumerate(u.trajectory[_skip::_stride]):
             row = []
             Rd = {}; com = {}
             for d in domain_list:
@@ -654,7 +687,7 @@ def extract_features_one_replicate(args):
                 Rrel = Rd[a] @ Rd[b].T            # relative orientation
                 row += v.tolist() + Rrel.flatten().tolist()
             rows.append(row)
-            metadata.append((seed, sample, frame_idx + SKIP_FRAMES))
+            metadata.append((seed, sample, _skip + frame_idx * _stride))
 
     elif features_mode == 'inter_exposed':
         # Inter-domain CA-CA distances between EXPOSED residues only,
@@ -716,7 +749,7 @@ def extract_features_one_replicate(args):
               + f" → {len(pair_indices)} cross-domain pairs", flush=True)
 
         # Rewind to start frame, then iterate from SKIP_FRAMES
-        for frame_idx, ts in enumerate(u.trajectory[SKIP_FRAMES:]):
+        for frame_idx, ts in enumerate(u.trajectory[_skip::_stride]):
             row = []
             pos = all_ca.positions / 10.0
             for ia, ib in pair_indices:
@@ -729,7 +762,7 @@ def extract_features_one_replicate(args):
                         np.sum((p - com) ** 2, axis=1))))
                     row.append(rg)
             rows.append(row)
-            metadata.append((seed, sample, frame_idx + SKIP_FRAMES))
+            metadata.append((seed, sample, _skip + frame_idx * _stride))
 
     elif features_mode == 'interface_ca':
         # CA-CA distances between BOUNDARY residues of adjacent domains
@@ -756,7 +789,7 @@ def extract_features_one_replicate(args):
             names += [f'rg_{d}' for d in domain_list]
         feature_names = names
 
-        for frame_idx, ts in enumerate(u.trajectory[SKIP_FRAMES:]):
+        for frame_idx, ts in enumerate(u.trajectory[_skip::_stride]):
             row = []
             pos_cache = {d: ags[d].positions / 10.0 for d in domain_list}
             for a, b in pairs:
@@ -775,7 +808,7 @@ def extract_features_one_replicate(args):
                         np.sum((p - com) ** 2, axis=1))))
                     row.append(rg)
             rows.append(row)
-            metadata.append((seed, sample, frame_idx + SKIP_FRAMES))
+            metadata.append((seed, sample, _skip + frame_idx * _stride))
 
     elif features_mode == 'pose_iface':
         # COMBINED rigid-body POSE (relative position + orientation per pair) AND
@@ -813,7 +846,7 @@ def extract_features_one_replicate(args):
                     names.append(f'iface_{a}_{ia}__{b}_{ib}')
         feature_names = names
 
-        for frame_idx, ts in enumerate(u.trajectory[SKIP_FRAMES:]):
+        for frame_idx, ts in enumerate(u.trajectory[_skip::_stride]):
             pos_cache = {d: ags[d].positions / 10.0 for d in domain_list}
             Rd = {}; com = {}
             for d in domain_list:
@@ -830,7 +863,7 @@ def extract_features_one_replicate(args):
                 diff = pa[:, None, :] - pb[None, :, :]
                 row += np.sqrt(np.sum(diff ** 2, axis=2)).ravel().tolist()
             rows.append(row)
-            metadata.append((seed, sample, frame_idx + SKIP_FRAMES))
+            metadata.append((seed, sample, _skip + frame_idx * _stride))
 
     elif features_mode == 'segments':
         # Divide chain into consecutive ca_stride-length segments,
@@ -855,7 +888,7 @@ def extract_features_one_replicate(args):
             names += [f'rg_seg{i+1}' for i in range(n_segs)]
         feature_names = names
 
-        for frame_idx, ts in enumerate(u.trajectory[SKIP_FRAMES:]):
+        for frame_idx, ts in enumerate(u.trajectory[_skip::_stride]):
             row = []
             pos = all_ca.positions / 10.0  # nm
             coms = np.array([pos[s:e].mean(axis=0)
@@ -870,7 +903,7 @@ def extract_features_one_replicate(args):
                         np.sum((p - com) ** 2, axis=1))))
                     row.append(rg)
             rows.append(row)
-            metadata.append((seed, sample, frame_idx + SKIP_FRAMES))
+            metadata.append((seed, sample, _skip + frame_idx * _stride))
 
     elif features_mode == 'site_orient':
         # COM-COM distances (translation, rotation-blind) + a rotationally-aware
@@ -908,7 +941,7 @@ def extract_features_one_replicate(args):
             names += [f'rg_{d}' for d in domain_list]
         feature_names = names
 
-        for frame_idx, ts in enumerate(u.trajectory[SKIP_FRAMES:]):
+        for frame_idx, ts in enumerate(u.trajectory[_skip::_stride]):
             row = []
             coms = {d: ags[d].center_of_geometry() / 10.0 for d in domain_list}
             for a, b in pairs:
@@ -936,13 +969,13 @@ def extract_features_one_replicate(args):
                     rg = float(np.sqrt(np.mean(np.sum((p - com) ** 2, axis=1))))
                     row.append(rg)
             rows.append(row)
-            metadata.append((seed, sample, frame_idx + SKIP_FRAMES))
+            metadata.append((seed, sample, _skip + frame_idx * _stride))
 
     else:  # COM-COM (default)
         feature_names = [f'dist_{a}_{b}' for a, b in pairs]
         if add_rg:
             feature_names += [f'rg_{d}' for d in domain_list]
-        for frame_idx, ts in enumerate(u.trajectory[SKIP_FRAMES:]):
+        for frame_idx, ts in enumerate(u.trajectory[_skip::_stride]):
             row = []
             for a, b in pairs:
                 com_a = ags[a].center_of_geometry() / 10.0
@@ -956,7 +989,7 @@ def extract_features_one_replicate(args):
                         np.sum((positions - com) ** 2, axis=1))))
                     row.append(rg)
             rows.append(row)
-            metadata.append((seed, sample, frame_idx + SKIP_FRAMES))
+            metadata.append((seed, sample, _skip + frame_idx * _stride))
 
     return {
         'set_key': set_key,
@@ -967,13 +1000,13 @@ def extract_features_one_replicate(args):
 
 
 def collect_features(set_key, domains, add_rg, workers,
-                     features_mode='com', ca_stride=10):
+                     features_mode='com', ca_stride=10, frame_stride=1):
     """Run extraction across all replicates and concatenate."""
     jobs = []
     for seed in SEEDS:
         for sample in SAMPLES:
             jobs.append((set_key, seed, sample, tuple(domains), add_rg,
-                         features_mode, ca_stride))
+                         features_mode, ca_stride, frame_stride))
 
     print(f"  Processing {len(jobs)} replicates...")
     all_feats = []
@@ -1536,10 +1569,10 @@ def extract_pdb_for_frame(set_key, seed, sample, frame_idx, out_pdb):
 
     sim_dir = resolve_sim_dir(set_key, seed, sample)
     pdb = resolve_topology_pdb(sim_dir)
-    dcds = list(sim_dir.glob('*.dcd'))
-    if not pdb.is_file() or not dcds:
+    dcd = production_dcd(sim_dir)
+    if not pdb.is_file() or dcd is None:
         return False
-    u = mda.Universe(str(pdb), str(dcds[0]))
+    u = mda.Universe(str(pdb), str(dcd))
     if frame_idx >= len(u.trajectory):
         return False
     u.trajectory[frame_idx]
@@ -2510,6 +2543,11 @@ def main():
                              'distances + active-site-facing direction per '
                              'active-site domain (rotationally aware, far '
                              'lower-dimensional than pose).')
+    parser.add_argument('--frame-stride', type=int, default=1,
+                        help='Take every Nth frame AFTER the equilibration '
+                             'cut (default 1 = every frame). Keeps a 100k-'
+                             'frame run from outweighing a short one and '
+                             'makes the long _full sets tractable.')
     parser.add_argument('--ca-stride', type=int, default=10,
                         help='When --features ca, take every Nth CA per '
                              'domain (default 10)')
@@ -2664,9 +2702,14 @@ def main():
         feat_tag_cache = domains_suffix
     else:
         feat_tag_cache = f'_{feat_tag}{domains_suffix}'
+    # 'eqstd' marks caches written under the traj_std equilibration policy
+    # and the backup-trajectory fix. Caches without it were built from a flat
+    # 50-frame skip and, for any set whose sysname was not on the old
+    # hardcoded list, possibly from a restart fragment -- so they must not be
+    # loaded. fsN records the frame stride.
     cache_npz = DATA_PATH / (
         f'cluster_features_{set_key.replace("frag_","")}'
-        f'{feat_tag_cache}.npz')
+        f'{feat_tag_cache}_eqstd_fs{max(1, int(args.frame_stride))}.npz')
 
     if cache_npz.exists():
         print(f"  Loading cached features from {cache_npz}")
@@ -2692,7 +2735,8 @@ def main():
             rep_boundaries.append((start, len(metadata)))
     else:
         data = collect_features(set_key, args.domains, args.add_rg,
-                                args.workers, args.features, args.ca_stride)
+                                args.workers, args.features, args.ca_stride,
+                                frame_stride=args.frame_stride)
         if data is None:
             print("ERROR: no replicates found")
             return 1
@@ -3010,8 +3054,10 @@ def main():
         centroids = X_pca[centroid_indices]
         print(f"  Spread state sizes: {np.bincount(labels, minlength=args.k)}")
 
-    # Save assignments
-    out_assign = DATA_PATH / f'cluster_assignments_{suffix}.npz'
+    # Save assignments. The feature mode goes in the name: it did not, so a
+    # 'pose' run and a 'com' run on the same set wrote the same file and the
+    # second silently destroyed the first.
+    out_assign = DATA_PATH / f'cluster_assignments_{suffix}_{feat_tag}.npz'
     np.savez(out_assign,
              labels=labels,
              centroid_frames=np.array([

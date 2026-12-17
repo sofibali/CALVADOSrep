@@ -23,6 +23,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fig_stats import ci, perm, paired_perm, fmt_p, perm_floor
@@ -1229,7 +1230,201 @@ def fig_s3():
            'Summary 2.')
 
 
-ALL = [fig_q1, fig_q2, fig_q3, fig_q4, fig_q5, fig_q6, fig_q7, fig_q8,
+
+# ============================================================ F5  landscape
+
+#: Blocks that carry fold restraints in the full-length Go setup
+#: (fl_full_go/input/domains.yaml: RRM1-3, MD1-3, WWE, ART). The whole KH
+#: array is absent from it and is simulated as free chain.
+_F5_FOLDED = {'RRM1', 'RRM2', 'RRM3', 'MD1', 'MD2', 'MD3', 'WWE', 'ART'}
+_F5_SHORT = {'KH1-KH6': 'KH1-6', 'KHb-KH8': 'KHb-8', 'MD1L1': 'MD1'}
+
+
+def _f5_canon(n):
+    """Design-system name, tolerating the legacy 'MD1L1' spelling."""
+    return 'MD1' if n.upper() == 'MD1L1' else ST.canonical(n)
+
+
+def fig_f5():
+    """Figure 5 - the full-length ensemble is a continuum along one axis."""
+    CSET = 'fl_full_go'
+    z = np.load(os.path.join(F4, 'f5_landscape_%s.npz' % CSET), allow_pickle=True)
+    Y, lab, rg = z['Y'], z['labels'], z['rg']
+    ev, blk = z['explained'], z['block']
+    adj_a = [str(x) for x in z['adj_a']]
+    adj_b = [str(x) for x in z['adj_b']]
+    adj_means = z['adj_means']
+    sil = pd.read_csv(os.path.join(F4, 'f5_silhouette_%s.csv' % CSET))
+
+    ks = sorted(set(lab.tolist()))
+    order = sorted(ks, key=lambda s: rg[lab == s].mean())     # compact -> extended
+    cmap = ST.seq_cmap()
+    SC = {s: cmap(0.20 + 0.70 * i / max(1, len(order) - 1))
+          for i, s in enumerate(order)}
+    SLAB = {s: 'S%d' % (i + 1) for i, s in enumerate(order)}
+
+    fig = plt.figure(figsize=(11.6, 6.8))
+    gs = fig.add_gridspec(2, 3, height_ratios=[1.15, 1.0],
+                          hspace=0.52, wspace=0.36)
+    axA = fig.add_subplot(gs[0, :2]); axB = fig.add_subplot(gs[0, 2])
+    axC = fig.add_subplot(gs[1, 0]); axD = fig.add_subplot(gs[1, 1])
+    axE = fig.add_subplot(gs[1, 2])
+
+    # -- A --------------------------------------------------------------
+    hb = axA.hexbin(Y[:, 0], Y[:, 1], gridsize=70, bins='log', cmap=cmap,
+                    mincnt=1, linewidths=0)
+    cb = fig.colorbar(hb, ax=axA, pad=0.012, fraction=0.045)
+    cb.set_label('frames (log)', fontsize=7); cb.ax.tick_params(labelsize=6)
+    for s in order:
+        m = lab == s
+        x0, y0 = Y[m, 0].mean(), Y[m, 1].mean()
+        # White face with an ink edge: the state colours are steps of the same
+        # sequential ramp as the density, so a filled star disappears into it
+        # at both ends of the scale.
+        axA.plot(x0, y0, marker='*', ms=15, mfc=ST.SURFACE, mec=ST.INK,
+                 mew=1.1, ls='none', zorder=5)
+        axA.annotate('%s  %.1f nm' % (SLAB[s], rg[m].mean()), (x0, y0),
+                     textcoords='offset points', xytext=(10, 5), fontsize=7.5,
+                     color=ST.INK, zorder=6,
+                     bbox=dict(boxstyle='round,pad=0.18', fc=ST.SURFACE,
+                               ec='none', alpha=0.72))
+    axA.set_xlabel('PC1  (%.0f%% of variance, nm)  -  compact to extended'
+                   % (100 * ev[0]))
+    axA.set_ylabel('PC2  (%.0f%%, nm)' % (100 * ev[1]))
+    panel(axA, 'A')
+
+    # -- B --------------------------------------------------------------
+    sub = np.random.default_rng(0).choice(len(rg), 6000, replace=False)
+    for s in order:
+        m = (lab == s)[sub]
+        axB.plot(rg[sub][m], Y[sub][m, 0], 'o', ms=1.6, alpha=0.35,
+                 color=SC[s], mec='none')
+    r = float(np.corrcoef(Y[:, 0], rg)[0, 1])
+    axB.set_xlabel('R$_g$ of the 11 domain centres (nm)')
+    axB.set_ylabel('PC1 (nm)')
+    axB.annotate('r = %+.3f' % r, (0.05, 0.94), xycoords='axes fraction',
+                 fontsize=8, color=ST.INK, va='top')
+    panel(axB, 'B')
+
+    # -- C --------------------------------------------------------------
+    axC.plot(sil['k'], sil['silhouette'], '-o', ms=4, color=ST.INK, lw=1.4)
+    axC.axhline(0.25, ls='--', lw=1.0, color=ST.RULE)
+    axC.annotate('0.25', (sil['k'].max(), 0.25), ha='right', va='bottom',
+                 fontsize=6.5, color=ST.RULE)
+    axC.set_ylim(0, 0.42)
+    axC.set_xlabel('number of clusters k')
+    axC.set_ylabel('silhouette')
+    panel(axC, 'C')
+
+    # -- D --------------------------------------------------------------
+    rng_nm = [float(row.max() - row.min()) for row in adj_means]
+    labs = ['%s|%s' % (_F5_SHORT.get(a, a), _F5_SHORT.get(b, b))
+            for a, b in zip(adj_a, adj_b)]
+    cols = [ST.domain_color(_f5_canon(b), ST.CTX['flank'])
+            for b in adj_b]
+    free = [not (_f5_canon(a) in _F5_FOLDED and _f5_canon(b) in _F5_FOLDED)
+            for a, b in zip(adj_a, adj_b)]
+    yy = np.arange(len(labs))
+    # A hatch, not a marker beside the axis: the tick labels are right-aligned
+    # against the spine, so anything drawn at negative x lands on top of them.
+    for i, (v, c, isfree) in enumerate(zip(rng_nm, cols, free)):
+        axD.barh(yy[i], v, color=c, edgecolor=ST.INK if isfree else ST.EDGE,
+                 lw=0.7 if isfree else 0.4, height=0.72,
+                 hatch='////' if isfree else None)
+    for i, v in enumerate(rng_nm):
+        axD.annotate('%.2f' % v, (v, yy[i]), textcoords='offset points',
+                     xytext=(3, 0), va='center', fontsize=6, color=ST.INK)
+    axD.set_yticks(yy); axD.set_yticklabels(labs, fontsize=6.5)
+    axD.invert_yaxis()
+    axD.set_xlim(0, max(rng_nm) * 1.22)
+    axD.set_xlabel('range across the five states (nm)')
+    axD.legend(handles=[Patch(facecolor=ST.CTX['flank'], edgecolor=ST.INK,
+                              hatch='////',
+                              label='an end with no fold restraint')],
+               fontsize=6.2, loc='lower right', frameon=False,
+               handlelength=1.2, bbox_to_anchor=(1.02, -0.02))
+    panel(axD, 'D')
+
+    # -- E --------------------------------------------------------------
+    nb = len(set(blk.tolist()))
+    bot = np.zeros(nb)
+    for s in order:
+        v = np.array([100 * np.mean(lab[blk == b] == s) for b in range(nb)])
+        axE.bar(np.arange(nb) + 1, v, bottom=bot, color=SC[s],
+                edgecolor=ST.SURFACE, lw=1.2, width=0.74, label=SLAB[s])
+        bot += v
+    axE.set_xticks(np.arange(nb) + 1)
+    axE.set_xticklabels(['rep %d' % (i + 1) for i in range(nb)], fontsize=7)
+    axE.set_ylabel('frames in each state (%)')
+    axE.set_ylim(0, 100)
+    axE.legend(fontsize=6.5, ncol=3, loc='upper center',
+               bbox_to_anchor=(0.52, 1.30), frameon=False,
+               columnspacing=0.8, handlelength=0.9,
+               title='compact to extended', title_fontsize=6.5)
+    panel(axE, 'E')
+
+    save(fig, 'F5_landscape')
+
+    pd.DataFrame({'state': [SLAB[s] for s in order],
+                  'n_frames': [int((lab == s).sum()) for s in order],
+                  'percent': [100 * np.mean(lab == s) for s in order],
+                  'rg_mean_nm': [float(rg[lab == s].mean()) for s in order],
+                  'rg_sd_nm': [float(rg[lab == s].std(ddof=1)) for s in order]}
+                 ).to_csv(os.path.join(STATS, 'F5_states.csv'), index=False)
+    pd.DataFrame({'junction': labs, 'range_nm': rng_nm,
+                  'a_fold_restrained': [_f5_canon(a) in _F5_FOLDED for a in adj_a],
+                  'b_fold_restrained': [_f5_canon(b) in _F5_FOLDED for b in adj_b]}
+                 ).to_csv(os.path.join(STATS, 'F5_junctions.csv'), index=False)
+
+    mob = [l for l, v in zip(labs, rng_nm) if v > 1.0]
+    n_still = sum(1 for v in rng_nm if v <= 1.0)
+    legend('F5_landscape',
+           'Full-length PARP14 is a continuum along one axis, not a set of states',
+           'CALVADOS3, %s: %d replicates x 1000 ns at the project standard '
+           '(KH7a-KHb weld, k = 15 kJ/mol/nm2). The first 20 ns of each run is '
+           'discarded and every 10th frame kept, giving %d frames. The space is '
+           'the 55 centre-to-centre distances between the 11 domain units, in '
+           'nm and not z-scored: z-scoring would upweight the small separations '
+           'arbitrarily, and on the rigid-body pose features it buries the '
+           'signal entirely (PC1 1.7%% there, because 9 of every 12 components '
+           'are rotation-matrix elements that are near-isotropic). '
+           '(A) Density on the first two principal components. One connected '
+           'basin, no separated lobes. The five stars are the representative '
+           'models, picked by farthest-point sampling and Voronoi tiling - '
+           'evenly spread samples of a continuum, not centres of metastable '
+           'states, and they should be described that way. '
+           '(B) PC1 takes %.0f%% of the variance and is the radius of gyration: '
+           'r = %+.3f against Rg computed from the same distances. PC2 adds '
+           '%.0f%% and is uncorrelated with size. How open the molecule is '
+           'accounts for most of what this ensemble does. '
+           '(C) No k recovers real structure. Silhouette peaks at %.2f for '
+           'k = 2 and falls monotonically; 0.25 is the usual floor for even '
+           'weak clustering. The five tiles are therefore ordered by extension '
+           'and numbered S1 (most compact) to S5 (most extended). '
+           '(D) Range of each sequence-adjacent centre separation across the '
+           'five states. %d of the 10 junctions move under 1 nm; essentially '
+           'all of the variance sits in %s. A hatched bar marks a junction '
+           'where at least one side carries no fold restraint. '
+           '(E) All %d replicates occupy the tiles in the same proportions, so '
+           'this distribution is reproducible across independent runs rather '
+           'than one trajectory wandering. '
+           'THIS IS A PROPERTY OF THE MODEL AS SET UP, NOT A MEASUREMENT OF '
+           'PARP14. input/domains.yaml gives fold restraints to RRM1-3, MD1-3, '
+           'WWE and ART only. The KH array - roughly residues 302-737 and '
+           '1455-1522, about 500 residues - has none, and is simulated as free '
+           'chain pinned at one point by the 141-pair KH7a-KHb weld. The '
+           'dominant coordinate in A and B is that tether opening and closing, '
+           'which is why the two junctions flanking KH1-KH6 carry the variance. '
+           'The matching consequence is the rigidity of the MD1-MD2-MD3 '
+           'spacing, which moves by about 0.1 nm across the whole ensemble: '
+           'the weld closes those domains into a loop. Neither the flexibility '
+           'nor the rigidity is evidence about the protein; both are what this '
+           'restraint scheme implies, and a different scheme would move both.'
+           % (CSET, nb, len(lab), 100 * ev[0], r, 100 * ev[1],
+              float(sil['silhouette'].max()), n_still,
+              ' and '.join(mob), nb))
+
+ALL = [fig_f5, fig_q1, fig_q2, fig_q3, fig_q4, fig_q5, fig_q6, fig_q7, fig_q8,
        fig_q9, fig_q10, fig_s1, fig_s2, fig_s3]
 
 if __name__ == '__main__':

@@ -44,13 +44,16 @@ def main():
     ap.add_argument('--n-components', type=int, default=10, help='TICA components to keep')
     ap.add_argument('--domains', nargs='+', default=ALL_DOMAINS,
                     help='Domains to featurize (auto-filtered to those present in the set)')
+    ap.add_argument('--frame-stride', type=int, default=1,
+                    help='Take every Nth frame after the equilibration cut')
     ap.add_argument('--workers', type=int, default=16)
     ap.add_argument('--out', required=True, help='Output .npz (TICA projection + metadata)')
     a = ap.parse_args()
 
     print(f"[1] Featurizing set='{a.set_key}' feature='{a.features}' (stride {a.ca_stride}) ...")
     d = collect_features(a.set_key, a.domains, False, a.workers,
-                         features_mode=a.features, ca_stride=a.ca_stride)
+                         features_mode=a.features, ca_stride=a.ca_stride,
+                         frame_stride=a.frame_stride)
     X = d['features']
     print(f"    feature matrix: {X.shape}  ({len(d['rep_boundaries'])} replicates)")
 
