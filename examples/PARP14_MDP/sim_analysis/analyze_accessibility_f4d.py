@@ -140,12 +140,32 @@ SITE_NAMES = reg.SITE_NAMES
 SITE_COLORS = reg.SITE_COLORS
 
 # Domain unit mapping (for construct numbering)
-DOMAIN_UNITS = {
-    'rrm1': (1, 145), 'rrm2': (146, 224), 'rrm3': (225, 314),
-    'kh1-kh6': (315, 737), 'kh7a': (738, 789), 'md1l1': (790, 1004),
-    'md2': (1004, 1193), 'md3': (1207, 1388), 'khb-kh8': (1389, 1533),
-    'wwe': (1534, 1602), 'art': (1603, 1801),
-}
+# Read from sim_registry rather than duplicated here. The literal this
+# replaces was the same stale-duplicate-dict bug fixed elsewhere in this file:
+# it named the first macrodomain unit 'md1l1' (790, 1004) while the registry
+# -- and every set definition -- calls it 'md1' (790, 1003), so any set
+# declaring 'md1' raised KeyError. That is why fl_go, which declares 'md1',
+# had no entry in accessibility_stats.npz at all.
+#
+# The swap does not move any cached number. The only difference between the
+# two tables was md1's end (1003 vs 1004) and md2 begins at 1004 either way,
+# so compute_fl_blocks() merges the identical span 790-1193 and every
+# FL->construct map is unchanged.
+DOMAIN_UNITS = dict(reg.DOMAIN_UNITS)
+
+# 'md1l1' is a legacy spelling of 'md1' still written into some folders'
+# metadata.json. It is NOT added to DOMAIN_UNITS: build_fl_to_construct_map
+# decides a construct is full-length by comparing its unit list against
+# set(DOMAIN_UNITS), so an extra alias key there makes that test fail for a
+# genuine 11-unit construct -- which silently reinstates the very remap the
+# identity shortcut exists to prevent (ART SAA 0.55 -> 0.004). Normalise the
+# names on the way in instead.
+_UNIT_ALIASES = {'md1l1': 'md1'}
+
+
+def _norm_units(names):
+    """Legacy unit spellings -> the sim_registry names, order preserved."""
+    return [_UNIT_ALIASES.get(n, n) for n in names]
 
 # Derived from sim_registry.SETS rather than hardcoded -- the literal version
 # here had gone stale (missing norrm/noart/md3art/md_full/mka_full, which then
@@ -177,7 +197,7 @@ def register_sim_folder(path, units=None):
     folder = os.path.abspath(path)
     if not os.path.isdir(folder):
         raise FileNotFoundError(f"sim folder not found: {folder}")
-    resolved_units = reg._resolve_units(folder, units)
+    resolved_units = _norm_units(reg._resolve_units(folder, units))
     meta = reg.read_metadata(folder) or {}
     sysname = meta.get('sysname') or reg.detect_sysname(folder)
     set_key = os.path.basename(os.path.normpath(folder))
@@ -196,7 +216,7 @@ def register_sim_folder(path, units=None):
 # ============================================================
 
 def compute_fl_blocks(unit_names):
-    ranges = sorted([DOMAIN_UNITS[n] for n in unit_names])
+    ranges = sorted([DOMAIN_UNITS[n] for n in _norm_units(unit_names)])
     merged = [list(ranges[0])]
     for s, e in ranges[1:]:
         if s <= merged[-1][1] + 1:
@@ -207,6 +227,7 @@ def compute_fl_blocks(unit_names):
 
 
 def build_fl_to_construct_map(unit_names, set_key=None):
+    unit_names = _norm_units(unit_names)
     # Full-length (all 11 units): identity map -- see sim_registry.py's
     # build_fl_to_construct_map for the full rationale. Without this,
     # 'fl_optimized' (all 11 units in CONSTRUCT_UNITS, not special-cased by

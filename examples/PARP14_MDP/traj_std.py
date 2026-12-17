@@ -184,7 +184,10 @@ def survey(set_dir, eq_ns=None):
 
 
 # ------------------------------------------------------- SAA normalisation ---
-_REF_JSON = os.path.expanduser('~/parp14_f4_analysis/saa_open_reference.json')
+# f4_analysis moved into the campaign folder; derive the path from this
+# file's own location rather than a home-relative absolute path.
+_REF_JSON = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                         'f4_analysis', 'saa_open_reference.json')
 
 
 def open_reference(path=_REF_JSON):

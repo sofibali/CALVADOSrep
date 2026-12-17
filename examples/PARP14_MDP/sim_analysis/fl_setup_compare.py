@@ -26,7 +26,8 @@ import numpy as np
 import MDAnalysis as mda
 
 BASE = os.path.expanduser('~/CALVADOS/examples/PARP14_MDP')
-OUT = os.path.expanduser('~/parp14_f4_analysis/fl_setup_compare.csv')
+OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                   'f4_analysis', 'fl_setup_compare.csv')
 
 # dt is NOT a key in config.yaml; 0.01 ps is the campaign constant, same source
 # as campaign_status.py DT_PS. ns/frame = wfreq * dt / 1000.
