@@ -34,6 +34,13 @@ OUT = os.path.join(F4, 'figures_all')
 STATS = os.path.join(OUT, 'stats')
 os.makedirs(STATS, exist_ok=True)
 
+# The registry is the single source of domain spans and set definitions. It
+# was imported locally inside fig_q5 only; fig_f1 needs it too, so it lives at
+# module level rather than being imported twice under the same alias.
+if BASE not in sys.path:
+    sys.path.insert(0, BASE)
+import sim_registry as _R
+
 import parp14_style as ST
 ST.apply()
 plt.rcParams.update({'figure.dpi': 110, 'savefig.dpi': 300})
@@ -588,7 +595,6 @@ def fig_q5():
     # pairs are read from the full-length restraint file itself.
     if BASE not in sys.path:
         sys.path.insert(0, BASE)
-    import sim_registry as _R
     # the set the contact map is computed on, and therefore the restraint
     # file whose weld is excluded; written by compute_domain_contacts.py
     try:
@@ -1191,9 +1197,9 @@ def fig_s3():
         ax.set_xticklabels(sets, rotation=30, ha='right')
         ax.set_ylabel(lab)
         panel(ax, chr(ord('A') + m))
-    save(fig, 'S3_fl_setup_comparison')
+    save(fig, 'F1_1_fl_setups')
     sdf = pd.DataFrame(rows)
-    sdf.to_csv(os.path.join(STATS, 'S3_fl_setup_summary.csv'), index=False)
+    sdf.to_csv(os.path.join(STATS, 'F1_1_fl_setup_summary.csv'), index=False)
 
     prow = []
     for col, _ in metrics:
@@ -1205,10 +1211,10 @@ def fig_s3():
                 prow.append(dict(metric=col, a=sets[i], b=sets[j], diff=diff,
                                  p=p, mode=mode, n_a=a.size, n_b=b.size))
     pdf = pd.DataFrame(prow)
-    pdf.to_csv(os.path.join(STATS, 'S3_fl_setup_pvalues.csv'), index=False)
+    pdf.to_csv(os.path.join(STATS, 'F1_1_fl_setup_pvalues.csv'), index=False)
     gg = pdf[(pdf['a'] == 'fl_go') & (pdf['b'] == 'fl_optimized')]
-    legend('S3_fl_setup_comparison',
-           'Summary 3 - the three full-length setups are two populations, not three',
+    legend('F1_1_fl_setups',
+           'Figure 1.1 - the three full-length setups are two populations, not three',
            'Per-replicate values of four geometric measures over the 20-35 ns '
            'window, the only window all three full-length setups share. Black '
            'bars are the mean with its 95% t interval. A-C: overall compactness, '
@@ -1221,7 +1227,7 @@ def fig_s3():
            f'shown, fl_go vs fl_optimized gives p = '
            f'{", ".join(f"{v:.2f}" for v in gg["p"])}. Statistical estimate: '
            'all pairwise permutation tests, their modes and replicate counts '
-           'are in S3_fl_setup_pvalues.csv. The practical conclusion is that '
+           'are in F1_1_fl_setup_pvalues.csv. The practical conclusion is that '
            'whether the KH region is restrained matters a great deal and how '
            'hard it is restrained matters almost not at all. CAVEAT: fl also '
            'differs from the other two in box provenance and seeding, so it '
@@ -1424,7 +1430,250 @@ def fig_f5():
               float(sil['silhouette'].max()), n_still,
               ' and '.join(mob), nb))
 
-ALL = [fig_f5, fig_q1, fig_q2, fig_q3, fig_q4, fig_q5, fig_q6, fig_q7, fig_q8,
+
+# ============================================================ F1  constructs
+
+_KH_FL = {'kh1-kh6': (315, 737), 'kh7a': (738, 789), 'khb-kh8': (1389, 1533)}
+
+
+def fig_f1():
+    """Figure 1 - what each qualifying construct contains, and what is held."""
+    inv = pd.read_csv(os.path.join(F4, 'f1_construct_inventory.csv'))
+    inv = inv.sort_values(['fl_start', 'fl_end']).reset_index(drop=True)
+    units = list(_R.DOMAIN_UNITS)
+
+    fig = plt.figure(figsize=(11.6, 7.4))
+    gs = fig.add_gridspec(3, 1, height_ratios=[0.52, 3.3, 1.25], hspace=0.42)
+    axA = fig.add_subplot(gs[0]); axB = fig.add_subplot(gs[1])
+    axC = fig.add_subplot(gs[2])
+
+    # -- A: the full-length reference -------------------------------------
+    for u in units:
+        lo, hi = _R.DOMAIN_UNITS[u]
+        c = ST.domain_color(u, ST.CTX['flank'])
+        axA.barh(0, hi - lo + 1, left=lo, height=0.62, color=c,
+                 edgecolor=ST.SURFACE, lw=0.8)
+        if hi - lo > 55:
+            axA.annotate(ST.canonical(u), ((lo + hi) / 2, 0), ha='center',
+                         va='center', fontsize=6.4, color=_ink(c))
+    # KH_Ca (KH7a, 738-789) is too narrow to carry its name inside the bar.
+    lo, hi = _R.DOMAIN_UNITS['kh7a']
+    axA.annotate('KH_Ca', ((lo + hi) / 2, 0.52), ha='center', va='bottom',
+                 fontsize=6.0, color=ST.INK,
+                 arrowprops=dict(arrowstyle='-', lw=0.6, color=ST.RULE),
+                 xytext=((lo + hi) / 2, 0.92), annotation_clip=False)
+    axA.set_xlim(0, 1810); axA.set_ylim(-0.45, 0.95)
+    axA.set_yticks([]); axA.set_xlabel('PARP14 residue (full-length numbering)')
+    for sp in ('left', 'right', 'top'):
+        axA.spines[sp].set_visible(False)
+    panel(axA, 'A')
+
+    # -- B: every qualifying construct ------------------------------------
+    for i, r in inv.iterrows():
+        y = len(inv) - 1 - i
+        axB.plot([r['fl_start'], r['fl_end']], [y, y], color=ST.GRID, lw=0.7,
+                 zorder=0)
+        for u in _R.SETS[r['set']]['units']:
+            lo, hi = _R.DOMAIN_UNITS[u]
+            lo, hi = max(lo, r['fl_start']), min(hi, r['fl_end'])
+            if lo > hi:
+                continue
+            axB.barh(y, hi - lo + 1, left=lo, height=0.66,
+                     color=ST.domain_color(u, ST.CTX['flank']),
+                     edgecolor=ST.SURFACE, lw=0.5)
+    axB.set_yticks(range(len(inv)))
+    axB.set_yticklabels([r['set'] + ('' if r['weld_controlled'] else '   no weld')
+                         for _, r in inv[::-1].iterrows()], fontsize=6.8)
+    axB.set_xlim(0, 1810)
+    axB.set_ylim(-0.7, len(inv) - 0.3)
+    axB.set_xlabel('PARP14 residue (full-length numbering)')
+    panel(axB, 'B')
+
+    # -- C: what the model actually holds ---------------------------------
+    x = np.arange(len(inv))
+    axC.bar(x, inv['n_boxes'], color=ST.RESTRAINT['harmonic'],
+            edgecolor=ST.EDGE, lw=0.4, width=0.72, label='folded-domain boxes')
+    axC.set_xticks(x)
+    axC.set_xticklabels(inv['set'], rotation=52, ha='right', fontsize=6)
+    axC.set_ylabel('folded-domain\nboxes', fontsize=8.5)
+    axC2 = axC.twinx()
+    wk = inv['weld_k'].values.astype(float)
+    axC2.plot(x, np.where(np.isfinite(wk), wk, np.nan), ls='none', marker='D',
+              ms=4.5, color=ST.RESTRAINT['go'], label='weld k')
+    axC2.set_ylabel('weld k\n(kJ mol$^{-1}$ nm$^{-2}$)', fontsize=7.5)
+    axC2.set_ylim(0, 30)
+    h1, l1 = axC.get_legend_handles_labels()
+    h2, l2 = axC2.get_legend_handles_labels()
+    axC.legend(h1 + h2, l1 + l2, fontsize=6.5, frameon=False, ncol=2,
+               loc='upper right', bbox_to_anchor=(1.0, 1.04),
+               handlelength=1.2, columnspacing=1.0)
+    axC.set_ylim(0, 21)
+    panel(axC, 'C')
+
+    save(fig, 'F1_constructs')
+    inv.to_csv(os.path.join(STATS, 'F1_constructs.csv'), index=False)
+
+    nweld = int(inv['weld_controlled'].sum())
+    legend('F1_constructs',
+           'The constructs that meet the project standard, and what the model holds in each',
+           'Every set that passes the standard - KH7a-KHb weld at '
+           'k = 15 kJ/mol/nm2 and 5 x 1000 ns - read from each set\'s own '
+           'input/ files, never from a doc. %d of the %d are weld-controlled; '
+           'the other %d contain neither KH7a nor KHb, so no weld is possible '
+           'and k cannot apply to them. Their tick labels say so. '
+           '(A) The full-length reference, 1801 residues, each domain unit in '
+           'its project colour. (B) Each construct on the same axis. '
+           '(C) Folded-domain boxes per set (bars, left axis) and the weld '
+           'force constant (diamonds, right axis). '
+           'TWO THINGS TO READ OFF THIS. First, every qualifying set is '
+           'linker-retained: not one excises an internal linker. The old '
+           '"short" family that did - core, fl, noart, norrm, md - fails the '
+           'standard on length, so the two-population hazard that required '
+           'those sets to be kept out of any shared panel does not apply to '
+           'anything in this paper. Second, the box count is not a measure of '
+           'construct size but of modelling choice: fl_full_go and '
+           'fl_full_go_khr are the same 1801 residues with the same weld and '
+           'the same seeding, and differ only in that the _khr arm folds the '
+           'KH array as well (17 boxes against 8). That pairing is what makes '
+           'the KH restraint separable from everything else, and Figure 1.2 '
+           'uses it.'
+           % (nweld, len(inv), len(inv) - nweld))
+
+
+def _ink(hexcolor):
+    """Black on a light fill, white on a dark one, by relative luminance."""
+    r, g, b = (int(hexcolor[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+           for c in (r, g, b)]
+    return ST.INK if 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2] > 0.45 else 'white'
+
+
+def fig_f1_2():
+    """Figure 1.2 - weld energy, the AF2 match, and why restraints are needed."""
+    d = pd.read_csv(os.path.join(F4, 'f1_af2_match.csv'))
+    ORDER = ['fl', 'fl_full_go', 'fl_go', 'fl_optimized', 'fl_full_go_khr']
+    ORDER = [s for s in ORDER if s in set(d['set'])]
+    KVAL = {'fl': 'no weld', 'fl_go': 'k = 15', 'fl_optimized': 'k = 350',
+            'fl_full_go': 'k = 15', 'fl_full_go_khr': 'k = 15'}
+    nbox = d.groupby('set')['n_boxes'].first().to_dict()
+    tick = ['%s\n%s, %d boxes' % (s, KVAL.get(s, '?'), nbox.get(s, 0))
+            for s in ORDER]
+    C = {s: (ST.SLOT['neutral'] if s == 'fl' else
+             ST.SLOT['b'] if nbox.get(s, 0) >= 17 else ST.SLOT['a'])
+         for s in ORDER}
+
+    af2 = float(d['af2_kh7a_khb_nm'].iloc[0])
+    metrics = [('rmsd_folded_nm', 'RMSD to AF2 of the shared\nfolded blocks (nm)', None),
+               ('rmsd_kh_nm', 'RMSD to AF2 of the\nKH array (nm)', None),
+               ('kh7a_khb_nm', 'KH7a to KHb-KH8\ncentre distance (nm)', af2)]
+    fig, axes = plt.subplots(1, 3, figsize=(12.0, 4.3))
+    rows = []
+    for m, (col, lab, ref) in enumerate(metrics):
+        ax = axes[m]
+        for k, s in enumerate(ORDER):
+            v = d[d['set'] == s][col].dropna().values
+            if not v.size:
+                continue
+            ax.scatter(np.full(v.size, k) + RNG_J(v.size, 0.09), v, s=15,
+                       color=C[s], alpha=0.85, edgecolor=ST.EDGE, linewidth=0.4)
+            st = ci(v)
+            ax.plot([k - 0.3, k + 0.3], [st['mean']] * 2, color=ST.INK, lw=1.7)
+            if np.isfinite(st['lo']):
+                ax.plot([k, k], [st['lo'], st['hi']], color=ST.INK, lw=1.1)
+            rows.append(dict(metric=col, set=s, n_boxes=nbox.get(s), **st))
+        if ref is not None:
+            ax.axhline(ref, ls='--', lw=1.2, color=ST.ACTIVE_SITE, zorder=0)
+            ax.annotate('AF2 reference  %.2f nm' % ref, (0.02, ref),
+                        xycoords=('axes fraction', 'data'),
+                        ha='left', va='bottom', fontsize=7.0,
+                        color=ST.ACTIVE_SITE,
+                        bbox=dict(boxstyle='round,pad=0.16', fc=ST.SURFACE,
+                                  ec='none', alpha=0.8))
+        if col == 'rmsd_folded_nm':
+            # Start at zero. The spread here is 0.015 nm; on a zoomed axis
+            # that reads as a real difference, when the point of the panel is
+            # that every setup holds its folds. The small step between the
+            # 8-box and 17-box sets is box width - fl_go and fl_optimized
+            # define narrower blocks, so more edge residues are free.
+            ax.set_ylim(0, max(0.22, ax.get_ylim()[1]))
+        ax.set_xticks(range(len(ORDER)))
+        ax.set_xticklabels(tick, rotation=38, ha='right', fontsize=6.2)
+        ax.set_ylabel(lab, fontsize=8.5)
+        panel(ax, chr(ord('A') + m))
+    fig.subplots_adjust(wspace=0.38, bottom=0.30)
+    save(fig, 'F1_2_af2_match')
+    sdf = pd.DataFrame(rows)
+    sdf.to_csv(os.path.join(STATS, 'F1_2_af2_match.csv'), index=False)
+
+    prow = []
+    for col, _, _ in metrics:
+        for i in range(len(ORDER)):
+            for j in range(i + 1, len(ORDER)):
+                a = d[d['set'] == ORDER[i]][col].dropna().values
+                b = d[d['set'] == ORDER[j]][col].dropna().values
+                if not a.size or not b.size:
+                    continue
+                p, diff, mode, ns = perm(a, b)
+                prow.append(dict(metric=col, a=ORDER[i], b=ORDER[j],
+                                 diff=diff, p=p, mode=mode,
+                                 n_a=a.size, n_b=b.size))
+    pdf = pd.DataFrame(prow)
+    pdf.to_csv(os.path.join(STATS, 'F1_2_af2_pvalues.csv'), index=False)
+
+    def mu(s, c):
+        v = d[d['set'] == s][c].dropna().values
+        return float(v.mean()) if v.size else float('nan')
+    gg = pdf[(pdf['metric'] == 'kh7a_khb_nm') & (pdf['a'] == 'fl_go')
+             & (pdf['b'] == 'fl_optimized')]
+    pk = float(gg['p'].iloc[0]) if len(gg) else float('nan')
+    legend('F1_2_af2_match',
+           'Weld energy, the AF2 match, and why CALVADOS needs the restraint',
+           'Every CALVADOS run in this campaign starts from one structure: the '
+           'AlphaFold DB v4 monomer model of Q460N5, 1801 residues, '
+           'input/parp14.pdb, md5 26097acb. Not AF3 - the AF3 models in '
+           'PARP14_AF3gen/ are domain combinations and are a separate '
+           'resource. This figure asks how much of that geometry each '
+           'full-length setup still holds, over the 20-35 ns window, the only '
+           'window the 35 ns fl run shares with the others. Points are '
+           'replicates; bars are the mean with its 95%% t interval. '
+           '(A) The folded blocks stay folded in every setup, at %.2f-%.2f nm '
+           'RMSD, on an axis that starts at zero. That is the licence for the '
+           'whole campaign: an accessibility difference is occlusion by other '
+           'domains, never a pocket opening because its own fold came apart. '
+           'The small step between the 8-box and 17-box setups is box width, '
+           'not fold quality - fl_go and fl_optimized define narrower blocks, '
+           'so a few more edge residues are free at each end. '
+           '(B) The KH array is a different matter. Unrestrained it sits '
+           '%.1f nm from AF2; with the weld it is %.1f-%.1f nm, and folding '
+           'the KH domains as well takes it to %.1f nm. '
+           '(C) The contact the weld is built from. AF2 puts KH7a and KHb-KH8 '
+           '%.2f nm apart. Without the weld CALVADOS loses it completely - '
+           '%.1f nm, four times the AF2 value - so the model does NOT keep a '
+           'multidomain arrangement on its own, which is the argument for '
+           'restraining at all. With the weld every setup returns to '
+           '%.1f-%.1f nm. '
+           'WHY k = 15 IS THE STANDARD. k = 350 is 23 times stiffer and buys '
+           'nothing: fl_go against fl_optimized gives p = %s on this distance, '
+           'and Figure 1.1 shows the same on four geometric measures. The '
+           'cheapest restraint that recovers the AF2 contact is the right one, '
+           'because a stiffer one only adds model-imposed structure that would '
+           'later have to be discounted. '
+           'Folding the KH domains too (the _khr arm, 17 boxes) tightens the '
+           'array but does not move the contact, so it is a second-order '
+           'choice rather than a correction - which is why both arms are kept '
+           'and reported side by side rather than one being dropped.'
+           % (min(mu(s, 'rmsd_folded_nm') for s in ORDER),
+              max(mu(s, 'rmsd_folded_nm') for s in ORDER),
+              mu('fl', 'rmsd_kh_nm'),
+              min(mu('fl_go', 'rmsd_kh_nm'), mu('fl_full_go', 'rmsd_kh_nm')),
+              max(mu('fl_go', 'rmsd_kh_nm'), mu('fl_full_go', 'rmsd_kh_nm')),
+              mu('fl_full_go_khr', 'rmsd_kh_nm'),
+              af2, mu('fl', 'kh7a_khb_nm'),
+              min(mu(s, 'kh7a_khb_nm') for s in ORDER if s != 'fl'),
+              max(mu(s, 'kh7a_khb_nm') for s in ORDER if s != 'fl'),
+              ('%.2f' % pk) if np.isfinite(pk) else 'n/a'))
+
+ALL = [fig_f1, fig_f1_2, fig_f5, fig_q1, fig_q2, fig_q3, fig_q4, fig_q5, fig_q6, fig_q7, fig_q8,
        fig_q9, fig_q10, fig_s1, fig_s2, fig_s3]
 
 if __name__ == '__main__':

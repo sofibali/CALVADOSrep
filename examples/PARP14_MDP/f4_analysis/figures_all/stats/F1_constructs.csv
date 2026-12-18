@@ -1,0 +1,21 @@
+set,kind,fl_start,fl_end,n_blocks,linker_retained,n_boxes,kh_boxed,weld_pairs,weld_k,weld_controlled,n_reps,median_ns,units
+fl_wwe_full_go,contiguous,1,1602,1,True,7,True,141,15.0,True,5,1000.0,rrm1 rrm2 rrm3 kh1-kh6 kh7a md1 md2 md3 khb-kh8 wwe
+fl_full_go,full,1,1801,1,True,8,True,141,15.0,True,5,1000.0,rrm1 rrm2 rrm3 kh1-kh6 kh7a md1 md2 md3 khb-kh8 wwe art
+fl_full_go_khr,full,1,1801,1,True,17,True,141,15.0,True,5,1000.0,rrm1 rrm2 rrm3 kh1-kh6 kh7a md1 md2 md3 khb-kh8 wwe art
+fl_go,full,1,1801,1,True,17,True,141,15.0,True,11,2000.0,rrm1 rrm2 rrm3 kh1-kh6 kh7a md1 md2 md3 khb-kh8 wwe art
+kh1_wwe_full,contiguous,315,1602,1,True,4,True,141,15.0,True,5,1000.0,kh1-kh6 kh7a md1 md2 md3 khb-kh8 wwe
+kh1_art_full,contiguous,315,1801,1,True,5,True,141,15.0,True,5,1000.0,kh1-kh6 kh7a md1 md2 md3 khb-kh8 wwe art
+kh1_art_full_khr,contiguous,315,1801,1,True,14,True,141,15.0,True,5,1000.0,kh1-kh6 kh7a md1 md2 md3 khb-kh8 wwe art
+core_wwe_full_go,contiguous,738,1602,1,True,4,True,141,15.0,True,5,1000.0,kh7a md1 md2 md3 khb-kh8 wwe
+core_full_go,contiguous,738,1801,1,True,5,True,141,15.0,True,5,1000.0,kh7a md1 md2 md3 khb-kh8 wwe art
+core_full_go_khr,contiguous,738,1801,1,True,8,True,141,15.0,True,5,1000.0,kh7a md1 md2 md3 khb-kh8 wwe art
+md1_md2,contiguous,790,1193,1,True,2,False,0,,False,5,1000.0,md1 md2
+md_full,contiguous,790,1388,1,True,3,False,0,,False,5,100.0,md1 md2 md3
+mka_wwe_full,contiguous,790,1602,1,True,4,True,0,,False,5,1000.0,md1 md2 md3 khb-kh8 wwe
+mka_full,contiguous,790,1801,1,True,5,True,0,,False,5,1000.0,md1 md2 md3 khb-kh8 wwe art
+mka_full_khr,contiguous,790,1801,1,True,7,True,0,,False,5,1000.0,md1 md2 md3 khb-kh8 wwe art
+md2_md3,contiguous,1004,1388,1,True,2,False,0,,False,5,1000.0,md2 md3
+md2_wwe_full,contiguous,1004,1602,1,True,3,True,0,,False,5,1000.0,md2 md3 khb-kh8 wwe
+md2_art_full,contiguous,1004,1801,1,True,4,True,0,,False,5,1000.0,md2 md3 khb-kh8 wwe art
+md3_wwe_full,contiguous,1207,1602,1,True,2,True,0,,False,5,1000.0,md3 khb-kh8 wwe
+md3_art_full,contiguous,1207,1801,1,True,3,True,0,,False,5,1000.0,md3 khb-kh8 wwe art
