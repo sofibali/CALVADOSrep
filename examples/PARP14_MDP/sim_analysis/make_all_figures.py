@@ -1716,7 +1716,163 @@ def fig_f1_2():
               max(mu(s, 'kh7a_khb_nm') for s in ORDER if s != 'fl'),
               ('%.2f' % pk) if np.isfinite(pk) else 'n/a'))
 
-ALL = [fig_f1, fig_f1_2, fig_f5, fig_q1, fig_q2, fig_q3, fig_q4, fig_q5, fig_q6, fig_q7, fig_q8,
+
+# ====================================================== F2.1  crosslinks
+
+def fig_f2_1():
+    """Figure 2.1 - the observed DSS crosslinks against the model."""
+    d = pd.read_csv(os.path.join(F4, 'f2_1_xl_vs_model.csv'))
+    SPAN = {'P14-7': (828, 1365), 'P14-15': (1516, 1704)}
+    pool = d[d['construct'].notna()]
+    obs = pool[pool['is_obs'] == 1].sort_values('sep')
+    # the two links that are not scorable: sequence separation below the
+    # derived floor, so chain connectivity alone satisfies the ceiling
+    NEAR = [(1198, 1203, 'linker', 5), (1516, 1522, 'KHb-KH8', 6)]
+
+    fig = plt.figure(figsize=ST.fig_size(21, 8, width=12.4))
+    gs = fig.add_gridspec(1, 3, width_ratios=[1.95, 1, 1], wspace=0.38)
+    axA = fig.add_subplot(gs[0]); axB = fig.add_subplot(gs[1])
+    axC = fig.add_subplot(gs[2])
+
+    # -- A: every observed link on the full-length axis --------------------
+    cmap = ST.seq_cmap()
+    for c, (lo, hi) in SPAN.items():
+        axA.axvspan(lo, hi, color=ST.GRID, alpha=0.35, lw=0, zorder=0)
+        axA.annotate(c, ((lo + hi) / 2, 1.02), xycoords=('data', 'axes fraction'),
+                     ha='center', va='bottom', fontsize=7, color=ST.INK_2)
+    for u in _R.DOMAIN_UNITS:
+        lo, hi = _R.DOMAIN_UNITS[u]
+        axA.barh(-0.06, hi - lo + 1, left=lo, height=0.05,
+                 color=ST.domain_color(u, ST.CTX['flank']),
+                 edgecolor=ST.SURFACE, lw=0.5, zorder=2)
+    # 1282-1320 and 1282-1321 differ by one residue, so their arcs and their
+    # labels land on top of each other; stagger the labels rather than hide
+    # that the two were detected separately.
+    _placed = []
+    for _, r in obs.iterrows():
+        i, j, p = r['res_i'], r['res_j'], r['persistence']
+        mid, half = (i + j) / 2.0, (j - i) / 2.0
+        th = np.linspace(0, np.pi, 90)
+        h = 0.18 + 0.72 * (r['sep'] / obs['sep'].max())
+        axA.plot(mid + half * np.cos(th), h * np.sin(th),
+                 color=cmap(p), lw=2.4, solid_capstyle='round', zorder=4)
+        dy = 0.0
+        while any(abs(mid - m) < 150 and abs(h + dy - y) < 0.075
+                  for m, y in _placed):
+            dy += 0.075
+        _placed.append((mid, h + dy))
+        axA.annotate('%d-%d' % (i, j), (mid, h + dy), ha='center',
+                     va='bottom', fontsize=6.4, color=ST.INK_2)
+    for i, j, _u, sep in NEAR:
+        axA.plot([i, j], [-0.012, -0.012], color=ST.DROPPED, lw=2.6,
+                 solid_capstyle='butt', zorder=5)
+    axA.set_xlim(0, 1810); axA.set_ylim(-0.12, 1.14)
+    axA.set_yticks([]); axA.set_xlabel('PARP14 residue (full-length numbering)')
+    for sp in ('left', 'right', 'top'):
+        axA.spines[sp].set_visible(False)
+    sm = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(0, 1))
+    cb = fig.colorbar(sm, ax=axA, fraction=0.030, pad=0.02)
+    cb.set_label('frames within 3.0 nm', fontsize=7.2, labelpad=2)
+    cb.ax.tick_params(labelsize=6.5)
+    panel(axA, 'A')
+
+    # -- B: where the observed links sit in the observable pool ------------
+    groups = [('within one\ndomain', pool[pool['crosses'] == 0]),
+              ('across a domain\nboundary', pool[pool['crosses'] == 1])]
+    for k, (lab, sub) in enumerate(groups):
+        bgv = sub[sub['is_obs'] == 0]['persistence'].values
+        strip_violin(axB, bgv, k, ST.CTX['flank'], jitter=0.10, size=4)
+        ov = sub[sub['is_obs'] == 1]['persistence'].values
+        if ov.size:
+            axB.scatter(np.full(ov.size, k), ov, s=58, marker='D',
+                        color=ST.KEPT, edgecolor=ST.INK, linewidth=0.8,
+                        zorder=6, label='observed' if k == 0 else None)
+    axB.set_xticks(range(len(groups)))
+    axB.set_xticklabels([g[0] for g in groups], fontsize=7.5)
+    axB.set_ylabel('fraction of frames within 3.0 nm')
+    axB.legend(frameon=False, fontsize=7, loc='upper center',
+               bbox_to_anchor=(0.5, 1.13), handletextpad=0.4)
+    axB.set_ylim(-0.05, 1.05)
+    panel(axB, 'B')
+
+    # -- C: what range the observed set actually probes --------------------
+    allsep = np.sort(pool['sep'].values)
+    axC.step(allsep, np.arange(1, allsep.size + 1) / allsep.size, where='post',
+             color=ST.CTX['flank'], lw=1.6,
+             label='all observable\nLys pairs (n = %d)' % allsep.size)
+    for _, r in obs.iterrows():
+        axC.axvline(r['sep'], color=ST.KEPT, lw=1.3, alpha=0.85)
+    axC.annotate('observed links', (obs['sep'].max(), 0.06),
+                 ha='right', va='bottom', fontsize=7, color=ST.KEPT)
+    axC.set_xscale('log')
+    axC.set_xlabel('sequence separation (residues)')
+    axC.set_ylabel('cumulative fraction of pairs')
+    axC.legend(frameon=False, fontsize=7, loc='upper left')
+    panel(axC, 'C')
+
+    save(fig, 'F2_1_crosslinks')
+    obs.to_csv(os.path.join(STATS, 'F2_1_crosslinks.csv'), index=False)
+
+    cross = pool[pool['crosses'] == 1]
+    co = cross[cross['is_obs'] == 1]['persistence']
+    cb_ = cross[cross['is_obs'] == 0]['persistence']
+    legend('F2_1_crosslinks',
+           'Figure 2.1 - the measured DSS crosslinks, against what the model allows',
+           'The experiment, not a prediction. Source: XLMSprocessing/results/xl/'
+           'filtered_DSS_Konly_q5class_rep2_score5_noflag.tsv - DSS, lysine and '
+           'N-terminus only, 5%% FDR within residue class, present in 2 of 3 '
+           'replicates, score at least 5, flagged links hidden. That filtering '
+           'leaves 7 crosslinks, 39 loop links and 32 monolinks across two '
+           'constructs, P14-7 and P14-15. This figure uses the 7 crosslinks. '
+           'The model is fl_full_go at the project standard, 5 x 1000 ns, the '
+           'first 20 ns of each run discarded, 10000 frames, 162 lysines, '
+           '12928 pairs. A pair counts as reachable in a frame when its CA '
+           'atoms are within 3.0 nm, the DSS ceiling used throughout this '
+           'campaign. '
+           '(A) Every observed link on full-length numbering, coloured by the '
+           'fraction of frames in which the model puts it within reach. The '
+           'two grey bars below the axis are 1198-1203 and 1516-1522, '
+           'separated by 5 and 6 residues: the derived floor is 9, below which '
+           'an extended chain satisfies the 3.0 nm ceiling by connectivity '
+           'alone, so those two carry no structural information and are not '
+           'scored. Shaded bands are the two construct spans, taken as the '
+           'extremes of the lysines actually localised in each. '
+           '(B) The five scorable links against the pairs that were actually '
+           'OBSERVABLE - both ends inside one construct, separation at least 9 '
+           '- which is 1096 pairs, not all 12928. Comparing against the full '
+           'list would flatter the model, since most of those pairs span '
+           'residues never present together in either construct. '
+           '(C) The range the experiment probes. '
+           'WHAT THIS DOES AND DOES NOT SHOW. All five scorable links sit in '
+           'the top decile of the observable pool: mean persistence 0.723 '
+           'against 0.277 for a random five, one-sided permutation p = 0.0089 '
+           'over 200000 draws. But three of the five - 828-854, 1282-1320 and '
+           '1282-1321 - lie inside a single folded domain, and folded domains '
+           'carry k_harmonic = 700 here, so their persistence of 1.000 is '
+           'imposed by the restraint scheme rather than predicted by it. '
+           'Repeating the test on the two links that cross a domain boundary, '
+           'against the %d boundary-crossing pairs in the same pool, gives '
+           'mean %.3f against %.3f, one-sided p = 0.083 - the right direction, '
+           'and the weaker of the two still sits above 86%% of comparable '
+           'pairs, but with n = 2 the test has almost no power. The honest '
+           'statement is that the measured crosslinks are CONSISTENT with this '
+           'model and inconsistent with a compact one, not that they confirm '
+           'it. '
+           'The second limit is coverage: P14-7 and P14-15 are fragments '
+           'spanning roughly 828-1365 and 1516-1704, so a contact between, '
+           'say, an RRM and ART could not have been detected whatever the '
+           'protein does. The absence of long-range links here is therefore '
+           'not evidence against long-range contact in full-length PARP14. '
+           'Within the spans that were covered, though, every link observed is '
+           'either inside one domain or between sequence-adjacent ones, which '
+           'is what Figure 2 says the architecture should look like. '
+           'Unrelated to this panel, and not used anywhere: the 2026-08-18 '
+           'DMTMM screen fails target-decoy FDR and must not be scored against '
+           'a model. This DSS set is a different experiment and passes its own '
+           'filters.'
+           % (len(cross), co.mean(), cb_.mean()))
+
+ALL = [fig_f1, fig_f1_2, fig_f2_1, fig_f5, fig_q1, fig_q2, fig_q3, fig_q4, fig_q5, fig_q6, fig_q7, fig_q8,
        fig_q9, fig_q10, fig_s1, fig_s2, fig_s3]
 
 if __name__ == '__main__':
