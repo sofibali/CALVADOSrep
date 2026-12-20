@@ -146,16 +146,37 @@ def bar_geometry(n_bars, axes_width_pt):
 # 3. Sequential colormap — magnitude (contact maps, distance matrices,
 #    expression heatmaps). Replaces 'jet'.
 # ---------------------------------------------------------------------------
+# Stepped so that LIGHTNESS moves evenly, which is the one concrete rule in
+# Plante & Cushman, "Choosing color palettes for scientific figures",
+# Res Pract Thromb Haemost 4:176-180 (2020): "choose colors with widely
+# different levels of lightness in order to increase the contrast", checked by
+# rendering in greyscale.
+#
+# The ramp this replaces was monotonic in L* but badly non-uniform: its
+# adjacent steps ranged 5.5 to 16.8 L* units, a 3x spread, so the four mid
+# blues (#3987E5 #2A78D6 #256ABF) sat within 11 L* of each other and read as
+# one colour. That is why differences in the middle of a map were invisible.
+# These seven stops step 12.0-12.6 L* apart over a span of 73.9 (was 66.1),
+# and the greyscale span is 78.2 (was 70.6).
+#
+# Run `python parp14_colors.py --ramp` to re-measure after any edit here.
 _SEQUENTIAL_STOPS = [
-    "#CDE2FB", "#86B6EF", "#3987E5", "#2A78D6", "#256ABF", "#184F95", "#0D366B",
+    "#D5EBFE", "#8FCCFB", "#32ADF5", "#068BCF", "#096AA3", "#044A79", "#022E50",
 ]
 SEQUENTIAL_CMAP = LinearSegmentedColormap.from_list("parp14_sequential", _SEQUENTIAL_STOPS)
 
 # ---------------------------------------------------------------------------
 # 4. Diverging colormap — polarity (difference maps, fold-change, residuals).
 # ---------------------------------------------------------------------------
+# Symmetric in lightness, so a positive and a negative deviation of the same
+# size read as equally strong. The ramp this replaces was not: its warm arm
+# stepped 23.0 / 12.0 / 28.8 L* (a 2.4x spread) and bottomed out at L* 30.6
+# against the cool arm's 22.9, so negatives looked heavier than positives of
+# the same magnitude. Both arms now run 94.4 -> 22.7 in even 24 L* steps.
+# The midpoint is a neutral, never a hue, so zero cannot be mistaken for a
+# small signed value. Checked by `python parp14_colors.py --ramp`.
 _DIVERGING_STOPS = [
-    "#0D366B", "#2A78D6", "#86B6EF", "#F0EFEC", "#EC835A", "#E34948", "#8A1F1F",
+    "#063860", "#0D74B1", "#6DB3E8", "#F0EFEC", "#EC9875", "#BF4633", "#700917",
 ]
 DIVERGING_CMAP = LinearSegmentedColormap.from_list("parp14_diverging", _DIVERGING_STOPS)
 
@@ -203,3 +224,71 @@ def extend_ramp(base_hex: str, n_steps: int, l_min: float = 0.28, l_max: float =
         r2, g2, b2 = colorsys.hls_to_rgb(h, L, s)
         steps.append("#{:02x}{:02x}{:02x}".format(int(r2 * 255), int(g2 * 255), int(b2 * 255)))
     return steps
+
+
+# ---------------------------------------------------------------------------
+# Lightness / greyscale audit of the ramps defined above.
+#
+# Plante & Cushman (2020) give exactly one testable rule and one test for it:
+# wide, well-separated lightness, verified by rendering in greyscale. This is
+# that test, so the claim in the comment on _SEQUENTIAL_STOPS can be re-checked
+# rather than believed.
+# ---------------------------------------------------------------------------
+
+def _srgb_to_linear(c):
+    import numpy as _np
+    c = _np.asarray(c, float)
+    return _np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def hex_to_lstar(h):
+    """CIE L* (0 black, 100 white) of a hex colour."""
+    import numpy as _np
+    rgb = _np.array([int(h.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4)]) / 255.0
+    r, g, b = _srgb_to_linear(rgb)
+    Y = r * 0.2126729 + g * 0.7151522 + b * 0.0721750
+    return 116 * (Y ** (1 / 3) if Y > (6 / 29) ** 3
+                  else Y / (3 * (6 / 29) ** 2) + 4 / 29) - 16
+
+
+def hex_to_grey(h):
+    """Relative luminance x100 - what a greyscale print of this colour shows."""
+    import numpy as _np
+    rgb = _np.array([int(h.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4)]) / 255.0
+    return 100.0 * float(_np.dot(_srgb_to_linear(rgb), [0.2126, 0.7152, 0.0722]))
+
+
+def audit_ramp(stops, name='ramp', min_span=60.0, max_step_ratio=1.6):
+    """Report and gate a ramp's lightness profile. Returns True if it passes."""
+    import numpy as _np
+    L = _np.array([hex_to_lstar(s) for s in stops])
+    G = _np.array([hex_to_grey(s) for s in stops])
+    d = _np.diff(L)
+    mono = bool((d < 0).all() or (d > 0).all())
+    span = float(L.max() - L.min())
+    ratio = float(_np.abs(d).max() / max(_np.abs(d).min(), 1e-9))
+    print('%s: %d stops' % (name, len(stops)))
+    for s, l, g in zip(stops, L, G):
+        print('   %-9s L* %5.1f   grey %5.1f' % (s, l, g))
+    ok = True
+    for label, val, good in (
+            ('monotonic in L*', mono, mono),
+            ('L* span >= %.0f' % min_span, '%.1f' % span, span >= min_span),
+            ('step ratio <= %.1f' % max_step_ratio, '%.1fx' % ratio,
+             ratio <= max_step_ratio),
+            ('greyscale span', '%.1f' % (G.max() - G.min()), True)):
+        print('   %-22s %-8s %s' % (label, val, 'PASS' if good else 'FAIL'))
+        ok = ok and good
+    return ok
+
+
+if __name__ == '__main__':
+    import sys
+    if '--ramp' in sys.argv:
+        a = audit_ramp(_SEQUENTIAL_STOPS, 'sequential')
+        print()
+        half = len(_DIVERGING_STOPS) // 2
+        b = audit_ramp(_DIVERGING_STOPS[:half + 1], 'diverging, cool arm')
+        print()
+        c = audit_ramp(_DIVERGING_STOPS[half:][::-1], 'diverging, warm arm')
+        sys.exit(0 if (a and b and c) else 1)

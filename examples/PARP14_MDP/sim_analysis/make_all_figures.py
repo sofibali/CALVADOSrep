@@ -127,7 +127,7 @@ def fig_q1():
     has = df[df['file_pairs'] > 0].sort_values(['k_max', 'set'])
     none = df[df['file_pairs'] == 0]
 
-    fig, axes = plt.subplots(1, 2, figsize=(11.2, 4.8),
+    fig, axes = plt.subplots(1, 2, figsize=ST.fig_size(5, 2, width=11.2),
                              gridspec_kw={'width_ratios': [1.25, 1],
                                           'wspace': 0.55})
 
@@ -207,7 +207,8 @@ def fig_q2():
     use = use[:6]
     n = len(use)
     ncol = 3; nrow = int(np.ceil(n / ncol))
-    fig, axes = plt.subplots(nrow, ncol, figsize=(3.2 * ncol, 2.9 * nrow),
+    fig, axes = plt.subplots(nrow, ncol, figsize=(ST.fig_size(8, 8, width=3.2)[0] * ncol,
+                                      ST.fig_size(8, 8, width=3.2)[1] * nrow),
                              squeeze=False)
     rows = []
     names = []
@@ -301,7 +302,7 @@ def fig_q3():
                              weld_controlled=bool(weld_ok.get(s, False)), **st))
     m = pd.DataFrame(rows)
 
-    fig, axes = plt.subplots(1, 2, figsize=(11.4, 4.6),
+    fig, axes = plt.subplots(1, 2, figsize=ST.fig_size(5, 2, width=11.4),
                              gridspec_kw={'width_ratios': [1.12, 1]})
     x = np.arange(len(rungs))
     labs = [f'{lab}\n({start})' + ('\nno weld' if not weld_ok.get(s, False) else '')
@@ -434,6 +435,42 @@ def RNG_J(n, s=0.06):
     return (np.random.default_rng(7).random(n) - 0.5) * 2 * s
 
 
+#: Fewest replicates that may carry a violin. A kernel density over 5 points
+#: draws a shape the data does not support - the curve's width would be the
+#: bandwidth rule, not the spread. Below this the panel shows the replicate
+#: points and the mean interval only, and the tick label's n says why.
+MIN_VIOLIN_N = 8
+
+
+def strip_violin(ax, v, k, color, jitter=0.08, size=16, width=0.62):
+    """One group of a replicate strip: violin where n allows, points always.
+
+    The points are never replaced by the violin. With this many replicates a
+    reader can count them, and the whole argument of these panels is which
+    population a replicate belongs to, so hiding them behind a density would
+    cost more than the density adds.
+    """
+    v = np.asarray(v, dtype=float)
+    v = v[np.isfinite(v)]
+    if not v.size:
+        return False
+    drew = False
+    if v.size >= MIN_VIOLIN_N and np.ptp(v) > 0:
+        parts = ax.violinplot([v], positions=[k], widths=width,
+                              showextrema=False, showmedians=False)
+        for b in parts['bodies']:
+            b.set_facecolor(color)
+            b.set_edgecolor(color)
+            b.set_linewidth(0.7)
+            b.set_alpha(0.28)
+            b.set_zorder(1)
+        drew = True
+    ax.scatter(np.full(v.size, k) + RNG_J(v.size, jitter), v, s=size,
+               color=color, alpha=0.85, edgecolor=ST.EDGE, linewidth=0.4,
+               zorder=3)
+    return drew
+
+
 def fig_q4():
     """Writer vs eraser, as three protocol-matched +/-ART construct pairs.
 
@@ -470,7 +507,7 @@ def fig_q4():
             rows.append(rec)
     m = pd.DataFrame(rows)
 
-    fig, axes = plt.subplots(1, 2, figsize=(11.8, 4.6),
+    fig, axes = plt.subplots(1, 2, figsize=ST.fig_size(13, 5, width=11.8),
                              gridspec_kw={'width_ratios': [1.45, 1]})
 
     # --- A: the six sets, grouped by pair, site by site
@@ -626,7 +663,7 @@ def fig_q5():
         if r['weld_adjacent']:
             A[i, j] = A[j, i] = True
 
-    fig, axes = plt.subplots(1, 2, figsize=(11.6, 5.0),
+    fig, axes = plt.subplots(1, 2, figsize=ST.fig_size(5, 2, width=11.6),
                              gridspec_kw={'width_ratios': [1.15, 1],
                                           'wspace': 0.42})
     ax = axes[0]
@@ -742,7 +779,7 @@ def fig_q6():
     ecol = 'euclid_persistence'
     scol = [c for c in d.columns if c.startswith('sasd') and 'persist' in c]
     scol = scol[0] if scol else 'sasd_mean_nm'
-    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.4))
+    fig, axes = plt.subplots(1, 2, figsize=ST.fig_size(5, 2, width=10.5))
     ax = axes[0]
     # The cached table holds inter-domain pairs only (an intra-domain crosslink
     # reports on a harmonically restrained fold and cannot vary), so draw only
@@ -809,7 +846,7 @@ def fig_q7():
     d = pd.read_csv(os.path.join(BASE, 'data/face_summary.csv'))
     faces = ['active', 'rim', 'back']
     doms = ST.order_domains(d['domain'].unique())
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4.4),
+    fig, axes = plt.subplots(1, 2, figsize=ST.fig_size(5, 2, width=11),
                              gridspec_kw={'width_ratios': [1.5, 1]})
     ax = axes[0]
     x = np.arange(len(doms)); w = 0.26
@@ -875,7 +912,7 @@ def fig_q7():
 def fig_q8():
     d = pd.read_csv(os.path.join(BASE, 'bindcraft_md/analysis/run_summary.csv'))
     d = d.sort_values('relaxed', ascending=False)
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4.4),
+    fig, axes = plt.subplots(1, 2, figsize=ST.fig_size(5, 2, width=11),
                              gridspec_kw={'width_ratios': [1.6, 1]})
     ax = axes[0]
     y = np.arange(len(d)); left = np.zeros(len(d))
@@ -937,7 +974,7 @@ def fig_q9():
     d = pd.read_csv(os.path.join(F4, 'slab_rna_salvage.csv'))
     piv = d.pivot_table(index='construct', columns='arm', values='frac_condensed')
     piv = piv.dropna()
-    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.4))
+    fig, axes = plt.subplots(1, 2, figsize=ST.fig_size(5, 2, width=10.5))
     ax = axes[0]
     x = np.arange(len(piv)); w = 0.38
     arms = list(piv.columns)
@@ -990,7 +1027,7 @@ def fig_q9():
 def fig_q10():
     d = pd.read_csv(os.path.join(BASE, 'data/crosslink_discrimination.csv'))
     d = d.sort_values(['discriminating', 'n_constructs_capable'], ascending=False)
-    fig, ax = plt.subplots(figsize=(7.6, 4.8))
+    fig, ax = plt.subplots(figsize=ST.fig_size(8, 5, width=7.6))
     y = np.arange(len(d))
     cols = [ST.INFORMATIVE if v else ST.UNINFORMATIVE
             for v in d['discriminating'].astype(bool)]
@@ -1032,6 +1069,10 @@ def fig_s1():
                 st = ci(fo[s][site])
                 M[i, j] = st['mean']
                 rows.append(dict(set=s, site=site, **st))
+    # The one figure whose proportion is NOT on the Fibonacci grid, and
+    # deliberately: its height has to track the number of rows or the
+    # heatmap cells stop being legible squares. Proportion follows the
+    # data here; everywhere else the data follows the proportion.
     fig, ax = plt.subplots(figsize=(5.6, 0.32 * len(sets) + 1.6))
     im = ax.imshow(M, cmap=ST.seq_cmap(), aspect='auto',
                    vmin=np.nanmin(M), vmax=np.nanmax(M))
@@ -1069,7 +1110,7 @@ def fig_s2():
     pairs = [(a, b) for a, b in pairs if a in fo and b in fo]
     if not pairs:
         raise RuntimeError('no Model A / Model B pair is present in the npz yet')
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4.4),
+    fig, axes = plt.subplots(1, 2, figsize=ST.fig_size(5, 2, width=11),
                              gridspec_kw={'width_ratios': [1.5, 1]})
     ax = axes[0]
     x = np.arange(len(pairs)); w = 0.16
@@ -1176,7 +1217,7 @@ def fig_s3():
     metrics = [('rg_nm', 'R$_g$ (nm)'), ('ree_nm', 'end-to-end distance (nm)'),
                ('kh_rg_nm', 'R$_g$ of the KH region (nm)'),
                ('weld_dev_nm', 'weld deviation |d - r$_0$| (nm)')]
-    fig, axes = plt.subplots(1, len(metrics), figsize=(3.0 * len(metrics), 3.8))
+    fig, axes = plt.subplots(1, len(metrics), figsize=ST.fig_size(3, 1, width=3.0 * len(metrics)))
     rows = []
     C = {'fl': ST.SLOT['neutral'], 'fl_go': ST.SLOT['a'],
          'fl_optimized': ST.SLOT['b']}
@@ -1186,17 +1227,19 @@ def fig_s3():
             v = d[d['set'] == s][col].dropna().values
             if not v.size:
                 continue
-            ax.scatter(np.full(v.size, k) + RNG_J(v.size, 0.08), v, s=16,
-                       color=C[s], alpha=0.8, edgecolor=ST.EDGE, linewidth=0.4)
+            strip_violin(ax, v, k, C[s], jitter=0.08, size=16)
             st = ci(v)
             ax.plot([k - 0.28, k + 0.28], [st['mean']] * 2, color=ST.INK, lw=1.6)
             if np.isfinite(st['lo']):
                 ax.plot([k, k], [st['lo'], st['hi']], color=ST.INK, lw=1.1)
             rows.append(dict(metric=col, set=s, **st))
         ax.set_xticks(range(len(sets)))
-        ax.set_xticklabels(sets, rotation=30, ha='right')
+        ax.set_xticklabels(
+            ['%s\nn = %d' % (s, int((d['set'] == s).sum())) for s in sets],
+            rotation=30, ha='right', fontsize=7.2)
         ax.set_ylabel(lab)
         panel(ax, chr(ord('A') + m))
+    fig.subplots_adjust(bottom=0.26)
     save(fig, 'F1_1_fl_setups')
     sdf = pd.DataFrame(rows)
     sdf.to_csv(os.path.join(STATS, 'F1_1_fl_setup_summary.csv'), index=False)
@@ -1269,7 +1312,7 @@ def fig_f5():
           for i, s in enumerate(order)}
     SLAB = {s: 'S%d' % (i + 1) for i, s in enumerate(order)}
 
-    fig = plt.figure(figsize=(11.6, 6.8))
+    fig = plt.figure(figsize=ST.fig_size(5, 3, width=11.6))
     gs = fig.add_gridspec(2, 3, height_ratios=[1.15, 1.0],
                           hspace=0.52, wspace=0.36)
     axA = fig.add_subplot(gs[0, :2]); axB = fig.add_subplot(gs[0, 2])
@@ -1442,7 +1485,7 @@ def fig_f1():
     inv = inv.sort_values(['fl_start', 'fl_end']).reset_index(drop=True)
     units = list(_R.DOMAIN_UNITS)
 
-    fig = plt.figure(figsize=(11.6, 7.4))
+    fig = plt.figure(figsize=ST.fig_size(8, 5, width=11.6))
     gs = fig.add_gridspec(3, 1, height_ratios=[0.52, 3.3, 1.25], hspace=0.42)
     axA = fig.add_subplot(gs[0]); axB = fig.add_subplot(gs[1])
     axC = fig.add_subplot(gs[2])
@@ -1556,8 +1599,9 @@ def fig_f1_2():
     KVAL = {'fl': 'no weld', 'fl_go': 'k = 15', 'fl_optimized': 'k = 350',
             'fl_full_go': 'k = 15', 'fl_full_go_khr': 'k = 15'}
     nbox = d.groupby('set')['n_boxes'].first().to_dict()
-    tick = ['%s\n%s, %d boxes' % (s, KVAL.get(s, '?'), nbox.get(s, 0))
-            for s in ORDER]
+    _n = {s: int((d['set'] == s).sum()) for s in ORDER}
+    tick = ['%s\n%s, %d boxes\nn = %d'
+            % (s, KVAL.get(s, '?'), nbox.get(s, 0), _n[s]) for s in ORDER]
     C = {s: (ST.SLOT['neutral'] if s == 'fl' else
              ST.SLOT['b'] if nbox.get(s, 0) >= 17 else ST.SLOT['a'])
          for s in ORDER}
@@ -1566,7 +1610,7 @@ def fig_f1_2():
     metrics = [('rmsd_folded_nm', 'RMSD to AF2 of the shared\nfolded blocks (nm)', None),
                ('rmsd_kh_nm', 'RMSD to AF2 of the\nKH array (nm)', None),
                ('kh7a_khb_nm', 'KH7a to KHb-KH8\ncentre distance (nm)', af2)]
-    fig, axes = plt.subplots(1, 3, figsize=(12.0, 4.3))
+    fig, axes = plt.subplots(1, 3, figsize=ST.fig_size(8, 3, width=12.0))
     rows = []
     for m, (col, lab, ref) in enumerate(metrics):
         ax = axes[m]
@@ -1574,8 +1618,7 @@ def fig_f1_2():
             v = d[d['set'] == s][col].dropna().values
             if not v.size:
                 continue
-            ax.scatter(np.full(v.size, k) + RNG_J(v.size, 0.09), v, s=15,
-                       color=C[s], alpha=0.85, edgecolor=ST.EDGE, linewidth=0.4)
+            strip_violin(ax, v, k, C[s], jitter=0.09, size=15)
             st = ci(v)
             ax.plot([k - 0.3, k + 0.3], [st['mean']] * 2, color=ST.INK, lw=1.7)
             if np.isfinite(st['lo']):

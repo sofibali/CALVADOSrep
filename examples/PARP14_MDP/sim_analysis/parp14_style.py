@@ -302,6 +302,66 @@ def apply():
     return plt
 
 
+
+# ---------------------------------------------------------------------------
+# Figure proportions.
+#
+# Every figure's aspect ratio is a ratio of two Fibonacci numbers, so the set
+# shares a small family of proportions instead of carrying whatever width and
+# height each script happened to be written with. 13:8 and 21:13 are the two
+# closest approximations to the golden ratio available from the sequence.
+#
+# fig_size(a, b, width=W) keeps a figure's established width and moves only
+# its height onto the ratio, which is what retrofitting an existing panel
+# wants: the column measure stays put and nothing reflows sideways.
+# ---------------------------------------------------------------------------
+FIB = (1, 2, 3, 5, 8, 13, 21, 34, 55)
+FIB_UNIT = 0.57          # inches per Fibonacci unit
+
+#: Named proportions, widest to tallest.
+PROPORTION = {
+    'frieze':    (34, 8),    # 4.250 - a long row of small panels
+    'panorama':  (21, 8),    # 2.625 - a row of three or four panels
+    'wide':      (13, 5),    # 2.600
+    'golden':    (13, 8),    # 1.625 - the default for a single plot
+    'phi':       (21, 13),   # 1.615
+    'landscape': (8, 5),     # 1.600
+    'square':    (8, 8),     # 1.000
+    'portrait':  (5, 8),     # 0.625
+    'column':    (8, 13),    # 0.615 - a tall stack
+    'tower':     (8, 21),    # 0.381
+}
+
+
+def fig_size(a, b=None, width=None, unit=FIB_UNIT):
+    """A figure size on the Fibonacci grid.
+
+    fig_size('golden')            -> (7.41, 4.56)
+    fig_size(21, 8)               -> (11.97, 4.56)
+    fig_size(21, 8, width=11.6)   -> (11.60, 4.42)   keeps an existing width
+    """
+    if isinstance(a, str):
+        a, b = PROPORTION[a]
+    if a not in FIB or b not in FIB:
+        raise ValueError('%r:%r is not a ratio of Fibonacci numbers; '
+                         'pick from %r' % (a, b, FIB))
+    if width is not None:
+        return (float(width), float(width) * b / a)
+    return (a * unit, b * unit)
+
+
+def snap_proportion(w, h):
+    """The Fibonacci pair whose ratio is closest to this one, and its error."""
+    import math
+    best, err = None, None
+    for a in FIB:
+        for b in FIB:
+            e = abs(math.log((a / b) / (w / h)))
+            if err is None or e < err:
+                best, err = (a, b), e
+    return best, err
+
+
 def seq_cmap(n=256):
     from matplotlib.colors import LinearSegmentedColormap
     return LinearSegmentedColormap.from_list('parp14_seq', SEQ, N=n)
